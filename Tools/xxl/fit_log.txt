@@ -1,0 +1,286 @@
+(0, 5, 0) 0.28 0.05 0.06 0.24 0.43 0.01 0.19 2.03 2.73 1.79 2.70 2.77 1.94
+(0, 5, 10) 0.35 0.38 0.08 0.40 0.85 0.03 0.25 3.15 2.92 2.62 3.53 3.43 2.57
+(10, 5, 0) 0.45 0.12 0.02 0.11 0.61 0.02 0.28 2.01 2.64 1.71 2.67 2.72 1.84
+(10, 5, 10) 0.53 0.51 0.03 0.16 0.83 0.03 0.35 3.22 2.94 2.68 3.57 3.48 2.59
+(5, 0, 0) 0.41 0.39 0.13 0.13 0.43 0.23 0.37 3.51 3.88 3.07 3.86 3.62 3.18
+(5, 0, 10) 0.28 0.69 0.11 0.33 0.61 0.15 0.33 5.17 4.11 4.47 5.14 4.11 3.92
+(5, 10, 0) 0.53 0.53 0.26 0.18 0.52 0.36 0.48 4.24 4.93 3.75 4.55 4.56 3.96
+(5, 10, 10) 0.09 0.58 0.15 0.24 0.36 0.16 0.14 5.77 6.05 5.61 6.15 5.63 6.14
+(5, 5, 0) 0.45 0.11 0.02 0.11 0.58 0.02 0.29 2.11 2.67 1.77 2.69 2.75 1.88
+(5, 5, 10) 0.53 0.49 0.04 0.16 0.85 0.04 0.36 3.31 3.00 2.76 3.61 3.50 2.66
+start (np.float64(0.6415782164483855), np.float64(0.29769645230023034), np.float64(3.4388176414815517))
+[     3s] loss 0.6416  wave 0.298  spec 3.44 dB
+[     5s] loss 0.6132  wave 0.277  spec 3.36 dB
+[     7s] loss 0.6131  wave 0.277  spec 3.36 dB
+[     8s] loss 0.6131  wave 0.277  spec 3.36 dB
+[     8s] loss 0.6131  wave 0.277  spec 3.36 dB
+[    10s] loss 0.6131  wave 0.277  spec 3.36 dB
+[    12s] loss 0.6131  wave 0.277  spec 3.36 dB
+[    18s] loss 0.6131  wave 0.277  spec 3.36 dB
+[    23s] loss 0.6119  wave 0.276  spec 3.36 dB
+[    24s] loss 0.6113  wave 0.276  spec 3.35 dB
+[    24s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    28s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    28s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    29s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    30s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    32s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    33s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    36s] loss 0.6112  wave 0.276  spec 3.35 dB
+[    43s] loss 0.6111  wave 0.276  spec 3.35 dB
+[    44s] loss 0.6111  wave 0.276  spec 3.35 dB
+[    45s] loss 0.6111  wave 0.276  spec 3.35 dB
+[    51s] loss 0.6111  wave 0.276  spec 3.35 dB
+[    51s] loss 0.6111  wave 0.276  spec 3.35 dB
+[    53s] loss 0.6111  wave 0.276  spec 3.35 dB
+[    53s] loss 0.6110  wave 0.276  spec 3.35 dB
+[    54s] loss 0.6110  wave 0.276  spec 3.35 dB
+[    55s] loss 0.6109  wave 0.276  spec 3.35 dB
+[    56s] loss 0.6109  wave 0.276  spec 3.35 dB
+[    56s] loss 0.6109  wave 0.276  spec 3.35 dB
+[    57s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    58s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    58s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    59s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    60s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    60s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    61s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    62s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    62s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    63s] loss 0.6108  wave 0.276  spec 3.35 dB
+[    66s] loss 0.6107  wave 0.276  spec 3.35 dB
+[    68s] loss 0.6107  wave 0.276  spec 3.35 dB
+[    70s] loss 0.6107  wave 0.276  spec 3.35 dB
+[    71s] loss 0.6107  wave 0.276  spec 3.35 dB
+[    72s] loss 0.6107  wave 0.276  spec 3.35 dB
+[    75s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    77s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    78s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    79s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    81s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    82s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    88s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    89s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    91s] loss 0.6106  wave 0.276  spec 3.35 dB
+[    91s] loss 0.6106  wave 0.276  spec 3.35 dB
+[   105s] loss 0.6016  wave 0.271  spec 3.30 dB
+[   106s] loss 0.5848  wave 0.262  spec 3.23 dB
+[   106s] loss 0.5710  wave 0.253  spec 3.18 dB
+[   107s] loss 0.5615  wave 0.248  spec 3.14 dB
+[   108s] loss 0.5556  wave 0.244  spec 3.12 dB
+[   109s] loss 0.5520  wave 0.242  spec 3.10 dB
+[   109s] loss 0.5498  wave 0.240  spec 3.09 dB
+[   110s] loss 0.5485  wave 0.240  spec 3.09 dB
+[   111s] loss 0.5477  wave 0.239  spec 3.09 dB
+[   111s] loss 0.5472  wave 0.239  spec 3.08 dB
+[   112s] loss 0.5469  wave 0.239  spec 3.08 dB
+[   113s] loss 0.5467  wave 0.238  spec 3.08 dB
+[   113s] loss 0.5466  wave 0.238  spec 3.08 dB
+[   114s] loss 0.5465  wave 0.238  spec 3.08 dB
+[   115s] loss 0.5465  wave 0.238  spec 3.08 dB
+[   116s] loss 0.5465  wave 0.238  spec 3.08 dB
+[   116s] loss 0.5465  wave 0.238  spec 3.08 dB
+[   117s] loss 0.5464  wave 0.238  spec 3.08 dB
+[   118s] loss 0.5452  wave 0.237  spec 3.08 dB
+[   119s] loss 0.5450  wave 0.237  spec 3.08 dB
+[   120s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   121s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   122s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   122s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   123s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   125s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   126s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   127s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   127s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   128s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   129s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   129s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   130s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   131s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   131s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   132s] loss 0.5449  wave 0.237  spec 3.08 dB
+[   146s] loss 0.5447  wave 0.238  spec 3.06 dB
+[   147s] loss 0.5440  wave 0.237  spec 3.07 dB
+[   149s] loss 0.5440  wave 0.237  spec 3.07 dB
+[   154s] loss 0.5439  wave 0.238  spec 3.06 dB
+[   156s] loss 0.5439  wave 0.238  spec 3.06 dB
+[   157s] loss 0.5439  wave 0.238  spec 3.06 dB
+[   157s] loss 0.5439  wave 0.238  spec 3.06 dB
+[   159s] loss 0.5439  wave 0.238  spec 3.06 dB
+[   162s] loss 0.5439  wave 0.238  spec 3.06 dB
+[   163s] loss 0.5436  wave 0.237  spec 3.06 dB
+[   164s] loss 0.5435  wave 0.237  spec 3.07 dB
+[   165s] loss 0.5435  wave 0.237  spec 3.07 dB
+[   166s] loss 0.5435  wave 0.237  spec 3.07 dB
+[   167s] loss 0.5435  wave 0.237  spec 3.07 dB
+[   169s] loss 0.5435  wave 0.237  spec 3.07 dB
+[   171s] loss 0.5435  wave 0.237  spec 3.07 dB
+[   172s] loss 0.5432  wave 0.237  spec 3.06 dB
+[   173s] loss 0.5429  wave 0.237  spec 3.06 dB
+[   174s] loss 0.5429  wave 0.237  spec 3.06 dB
+[   177s] loss 0.5429  wave 0.237  spec 3.06 dB
+[   184s] loss 0.5428  wave 0.237  spec 3.06 dB
+[   184s] loss 0.5428  wave 0.237  spec 3.06 dB
+[   190s] loss 0.5428  wave 0.237  spec 3.06 dB
+[   191s] loss 0.5428  wave 0.237  spec 3.06 dB
+[   201s] loss 0.5428  wave 0.237  spec 3.06 dB
+[   203s] loss 0.5426  wave 0.237  spec 3.06 dB
+[   204s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   207s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   209s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   211s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   214s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   217s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   219s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   220s] loss 0.5425  wave 0.237  spec 3.06 dB
+[   224s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   227s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   256s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   257s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   270s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   270s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   271s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   272s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   272s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   273s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   274s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   275s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   275s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   276s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   277s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   277s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   278s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   279s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   280s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   280s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   281s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   290s] loss 0.5424  wave 0.237  spec 3.06 dB
+[   292s] loss 0.5420  wave 0.237  spec 3.05 dB
+[   293s] loss 0.5420  wave 0.237  spec 3.05 dB
+[   294s] loss 0.5419  wave 0.237  spec 3.05 dB
+[   295s] loss 0.5418  wave 0.237  spec 3.05 dB
+[   296s] loss 0.5418  wave 0.237  spec 3.05 dB
+[   297s] loss 0.5418  wave 0.237  spec 3.05 dB
+[   300s] loss 0.5418  wave 0.237  spec 3.05 dB
+[   301s] loss 0.5418  wave 0.237  spec 3.05 dB
+[   308s] loss 0.5418  wave 0.237  spec 3.05 dB
+[   308s] loss 0.5417  wave 0.237  spec 3.05 dB
+[   309s] loss 0.5417  wave 0.237  spec 3.05 dB
+[   310s] loss 0.5417  wave 0.237  spec 3.05 dB
+[   310s] loss 0.5417  wave 0.237  spec 3.05 dB
+[   311s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   312s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   313s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   313s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   314s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   316s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   317s] loss 0.5416  wave 0.237  spec 3.05 dB
+[   318s] loss 0.5415  wave 0.237  spec 3.05 dB
+[   318s] loss 0.5414  wave 0.237  spec 3.05 dB
+[   319s] loss 0.5413  wave 0.237  spec 3.05 dB
+[   320s] loss 0.5413  wave 0.237  spec 3.05 dB
+[   320s] loss 0.5413  wave 0.237  spec 3.05 dB
+[   321s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   322s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   323s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   323s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   324s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   325s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   325s] loss 0.5412  wave 0.237  spec 3.04 dB
+[   330s] loss 0.5406  wave 0.236  spec 3.05 dB
+[   330s] loss 0.5406  wave 0.236  spec 3.05 dB
+[   331s] loss 0.5406  wave 0.236  spec 3.05 dB
+[   337s] loss 0.5406  wave 0.236  spec 3.05 dB
+[   338s] loss 0.5406  wave 0.236  spec 3.05 dB
+[   352s] loss 0.5406  wave 0.236  spec 3.04 dB
+[   353s] loss 0.5405  wave 0.236  spec 3.04 dB
+[   354s] loss 0.5404  wave 0.236  spec 3.04 dB
+[   356s] loss 0.5404  wave 0.236  spec 3.04 dB
+[   356s] loss 0.5404  wave 0.236  spec 3.04 dB
+[   357s] loss 0.5404  wave 0.236  spec 3.04 dB
+Process SpawnPoolWorker-8:
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/pool.py", line 131, in worker
+    put((job, i, result))
+    ~~~^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/queues.py", line 397, in put
+    self._writer.send_bytes(obj)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 211, in send_bytes
+    self._send_bytes(m[offset:offset + size])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 449, in _send_bytes
+    self._send(header + buf)
+    ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 405, in _send
+    n = write(self._handle, buf)
+BrokenPipeError: [Errno 32] Broken pipe
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/process.py", line 320, in _bootstrap
+    self.run()
+    ~~~~~~~~^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/pool.py", line 136, in worker
+    put((job, i, (False, wrapped)))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/queues.py", line 397, in put
+    self._writer.send_bytes(obj)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 211, in send_bytes
+    self._send_bytes(m[offset:offset + size])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 449, in _send_bytes
+    self._send(header + buf)
+    ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 405, in _send
+    n = write(self._handle, buf)
+BrokenPipeError: [Errno 32] Broken pipe
+Process SpawnPoolWorker-7:
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/pool.py", line 131, in worker
+    put((job, i, result))
+    ~~~^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/queues.py", line 397, in put
+    self._writer.send_bytes(obj)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 211, in send_bytes
+    self._send_bytes(m[offset:offset + size])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 449, in _send_bytes
+    self._send(header + buf)
+    ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 405, in _send
+    n = write(self._handle, buf)
+BrokenPipeError: [Errno 32] Broken pipe
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/process.py", line 320, in _bootstrap
+    self.run()
+    ~~~~~~~~^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/pool.py", line 136, in worker
+    put((job, i, (False, wrapped)))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/queues.py", line 397, in put
+    self._writer.send_bytes(obj)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 211, in send_bytes
+    self._send_bytes(m[offset:offset + size])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 449, in _send_bytes
+    self._send(header + buf)
+    ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/connection.py", line 405, in _send
+    n = write(self._handle, buf)
+BrokenPipeError: [Errno 32] Broken pipe
+/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/multiprocessing/resource_tracker.py:475: UserWarning: resource_tracker: There appear to be 6 leaked semaphore objects to clean up at shutdown: {'/mp-rm_2alkq', '/mp-bjukvdlo', '/mp-3r24r958', '/mp-kxztr7dr', '/mp-rzq8udu6', '/mp-nozfd87o'}
+  warnings.warn(

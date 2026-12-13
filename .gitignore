@@ -1,0 +1,11 @@
+build/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+.venv/
+XXL Comparison/
+Tools/xxl/*.dylib
+Tools/xxl/__pycache__/
+Tube Factor Comparison/
+Tools/tubefactor/*.dylib
+Tools/tubefactor/__pycache__/
