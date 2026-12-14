@@ -1,0 +1,171 @@
+(0, 1, 0, 5, 5, 10) spec 2.06 dB  bias -0.99 dB  wave 0.350
+(0, 1, 5, 0, 5, 10) spec 2.00 dB  bias -0.50 dB  wave 0.191
+(0, 1, 5, 5, 0, 10) spec 1.98 dB  bias -0.48 dB  wave 0.125
+(0, 1, 5, 5, 5, 0) spec 2.00 dB  bias -0.72 dB  wave 0.075
+(0, 1, 5, 5, 5, 5) spec 2.74 dB  bias -1.34 dB  wave 0.298
+(0, 1, 5, 5, 5, 10) spec 2.05 dB  bias -0.73 dB  wave 0.240
+(0, 1, 5, 5, 10, 10) spec 2.09 dB  bias -0.39 dB  wave 0.338
+(0, 1, 5, 10, 5, 10) spec 2.01 dB  bias -0.64 dB  wave 0.575
+(0, 1, 10, 5, 5, 10) spec 2.10 dB  bias -0.52 dB  wave 0.251
+(0, 2, 0, 5, 5, 10) spec 2.70 dB  bias -1.98 dB  wave 0.262
+(0, 2, 5, 0, 5, 10) spec 2.56 dB  bias -1.51 dB  wave 0.165
+(0, 2, 5, 5, 0, 10) spec 2.45 dB  bias -1.43 dB  wave 0.128
+(0, 2, 5, 5, 5, 0) spec 1.59 dB  bias -0.60 dB  wave 0.076
+(0, 2, 5, 5, 5, 5) spec 2.85 dB  bias -1.75 dB  wave 0.217
+(0, 2, 5, 5, 5, 10) spec 2.70 dB  bias -1.72 dB  wave 0.195
+(0, 2, 5, 5, 10, 10) spec 2.59 dB  bias -1.38 dB  wave 0.251
+(0, 2, 5, 10, 5, 10) spec 2.68 dB  bias -1.64 dB  wave 0.418
+(0, 2, 10, 5, 5, 10) spec 2.79 dB  bias -1.49 dB  wave 0.223
+start loss 3.3033 spec 2.33 dB wave 0.243
+[     4s] loss 3.3033 spec 2.33 dB wave 0.243
+[     5s] loss 3.2359 spec 2.29 dB wave 0.236
+[     7s] loss 3.2018 spec 2.28 dB wave 0.231
+[     8s] loss 3.2005 spec 2.28 dB wave 0.231
+[     9s] loss 3.1945 spec 2.27 dB wave 0.230
+[    10s] loss 3.1882 spec 2.27 dB wave 0.229
+[    12s] loss 3.1848 spec 2.27 dB wave 0.228
+[    13s] loss 3.1825 spec 2.27 dB wave 0.228
+[    14s] loss 3.1815 spec 2.27 dB wave 0.228
+[    15s] loss 3.1807 spec 2.27 dB wave 0.228
+[    16s] loss 3.1802 spec 2.27 dB wave 0.228
+[    17s] loss 3.1798 spec 2.27 dB wave 0.227
+[    18s] loss 3.1796 spec 2.27 dB wave 0.227
+[    19s] loss 3.1795 spec 2.27 dB wave 0.227
+[    21s] loss 3.1794 spec 2.27 dB wave 0.227
+[    22s] loss 3.1794 spec 2.27 dB wave 0.227
+[    23s] loss 3.1794 spec 2.27 dB wave 0.227
+[    24s] loss 3.1794 spec 2.27 dB wave 0.227
+[    25s] loss 3.0508 spec 2.20 dB wave 0.213
+[    27s] loss 3.0270 spec 2.21 dB wave 0.205
+[    29s] loss 3.0269 spec 2.21 dB wave 0.205
+[    30s] loss 3.0169 spec 2.21 dB wave 0.202
+[    31s] loss 3.0148 spec 2.21 dB wave 0.201
+[    32s] loss 3.0137 spec 2.21 dB wave 0.201
+[    33s] loss 3.0080 spec 2.21 dB wave 0.200
+[    34s] loss 3.0043 spec 2.20 dB wave 0.200
+[    35s] loss 3.0016 spec 2.20 dB wave 0.200
+[    36s] loss 2.9997 spec 2.20 dB wave 0.200
+[    37s] loss 2.9984 spec 2.20 dB wave 0.200
+[    37s] loss 2.9976 spec 2.20 dB wave 0.199
+[    38s] loss 2.9972 spec 2.20 dB wave 0.199
+[    39s] loss 2.9969 spec 2.20 dB wave 0.199
+[    40s] loss 2.9967 spec 2.20 dB wave 0.199
+[    41s] loss 2.9966 spec 2.20 dB wave 0.199
+[    42s] loss 2.9965 spec 2.20 dB wave 0.199
+[    43s] loss 2.9965 spec 2.20 dB wave 0.199
+[    44s] loss 2.9933 spec 2.20 dB wave 0.197
+[    47s] loss 2.9917 spec 2.20 dB wave 0.199
+[    52s] loss 2.9917 spec 2.20 dB wave 0.199
+[    53s] loss 2.9917 spec 2.20 dB wave 0.199
+[    59s] loss 2.9830 spec 2.19 dB wave 0.198
+[    63s] loss 2.9826 spec 2.19 dB wave 0.198
+[    64s] loss 2.9826 spec 2.19 dB wave 0.198
+[    70s] loss 2.9247 spec 2.17 dB wave 0.188
+[    72s] loss 2.8651 spec 2.10 dB wave 0.191
+[    72s] loss 2.8650 spec 2.10 dB wave 0.191
+[    73s] loss 2.8650 spec 2.10 dB wave 0.191
+[    76s] loss 2.8650 spec 2.10 dB wave 0.191
+[    78s] loss 2.8650 spec 2.10 dB wave 0.191
+[    97s] loss 2.8527 spec 2.04 dB wave 0.202
+[   103s] loss 2.8517 spec 2.04 dB wave 0.203
+[   104s] loss 2.8514 spec 2.04 dB wave 0.203
+[   105s] loss 2.8511 spec 2.04 dB wave 0.204
+[   106s] loss 2.8511 spec 2.04 dB wave 0.204
+[   108s] loss 2.8511 spec 2.04 dB wave 0.204
+[   111s] loss 2.8504 spec 2.04 dB wave 0.202
+[   116s] loss 2.8503 spec 2.04 dB wave 0.202
+[   118s] loss 2.8500 spec 2.04 dB wave 0.202
+[   119s] loss 2.8500 spec 2.04 dB wave 0.202
+[   124s] loss 2.8483 spec 2.04 dB wave 0.201
+[   128s] loss 2.8477 spec 2.04 dB wave 0.201
+[   129s] loss 2.8476 spec 2.04 dB wave 0.201
+[   130s] loss 2.8476 spec 2.04 dB wave 0.201
+[   131s] loss 2.8476 spec 2.04 dB wave 0.201
+[   138s] loss 2.8332 spec 2.04 dB wave 0.198
+[   140s] loss 2.8327 spec 2.04 dB wave 0.199
+[   141s] loss 2.8327 spec 2.04 dB wave 0.199
+[   168s] loss 2.8306 spec 2.03 dB wave 0.200
+[   169s] loss 2.8306 spec 2.03 dB wave 0.200
+[   170s] loss 2.8306 spec 2.03 dB wave 0.200
+[   171s] loss 2.8306 spec 2.03 dB wave 0.200
+[   172s] loss 2.8306 spec 2.03 dB wave 0.200
+[   175s] loss 2.8298 spec 2.03 dB wave 0.200
+[   179s] loss 2.8297 spec 2.04 dB wave 0.199
+[   183s] loss 2.8286 spec 2.03 dB wave 0.199
+[   185s] loss 2.8286 spec 2.03 dB wave 0.199
+[   187s] loss 2.8286 spec 2.03 dB wave 0.199
+[   197s] loss 2.8282 spec 2.03 dB wave 0.199
+[   198s] loss 2.8282 spec 2.03 dB wave 0.199
+[   199s] loss 2.8282 spec 2.03 dB wave 0.199
+[   208s] loss 2.8281 spec 2.04 dB wave 0.198
+[   209s] loss 2.8280 spec 2.03 dB wave 0.198
+[   210s] loss 2.8280 spec 2.03 dB wave 0.198
+[   238s] loss 2.8280 spec 2.03 dB wave 0.199
+[   240s] loss 2.8280 spec 2.03 dB wave 0.199
+[   241s] loss 2.8280 spec 2.03 dB wave 0.199
+[   250s] loss 2.8278 spec 2.03 dB wave 0.199
+[   255s] loss 2.8277 spec 2.03 dB wave 0.198
+[   256s] loss 2.8277 spec 2.03 dB wave 0.198
+[   258s] loss 2.8277 spec 2.03 dB wave 0.198
+[   266s] loss 2.8277 spec 2.03 dB wave 0.198
+[   267s] loss 2.8277 spec 2.03 dB wave 0.198
+[   278s] loss 2.8277 spec 2.03 dB wave 0.198
+[   281s] loss 2.8276 spec 2.03 dB wave 0.198
+[   288s] loss 2.8276 spec 2.03 dB wave 0.198
+[   289s] loss 2.8276 spec 2.03 dB wave 0.198
+[   290s] loss 2.8276 spec 2.03 dB wave 0.198
+[   291s] loss 2.8276 spec 2.03 dB wave 0.198
+[   293s] loss 2.8276 spec 2.03 dB wave 0.198
+[   294s] loss 2.8276 spec 2.03 dB wave 0.198
+[   296s] loss 2.8276 spec 2.03 dB wave 0.198
+[   299s] loss 2.8276 spec 2.03 dB wave 0.198
+[   317s] loss 2.8276 spec 2.03 dB wave 0.198
+[   322s] loss 2.8272 spec 2.03 dB wave 0.199
+[   323s] loss 2.8271 spec 2.03 dB wave 0.199
+[   324s] loss 2.8271 spec 2.03 dB wave 0.199
+[   325s] loss 2.8271 spec 2.03 dB wave 0.199
+[   327s] loss 2.8271 spec 2.03 dB wave 0.199
+[   328s] loss 2.8271 spec 2.03 dB wave 0.199
+[   337s] loss 2.8271 spec 2.03 dB wave 0.199
+[   338s] loss 2.8271 spec 2.03 dB wave 0.199
+[   348s] loss 2.8271 spec 2.03 dB wave 0.199
+[   350s] loss 2.8271 spec 2.03 dB wave 0.199
+[   352s] loss 2.8269 spec 2.03 dB wave 0.199
+[   356s] loss 2.8268 spec 2.03 dB wave 0.199
+[   357s] loss 2.8268 spec 2.03 dB wave 0.199
+[   358s] loss 2.8268 spec 2.03 dB wave 0.199
+[   362s] loss 2.8268 spec 2.03 dB wave 0.199
+[   363s] loss 2.8268 spec 2.03 dB wave 0.199
+[   366s] loss 2.8268 spec 2.03 dB wave 0.199
+[   367s] loss 2.8268 spec 2.03 dB wave 0.199
+[   386s] loss 2.8268 spec 2.03 dB wave 0.199
+[   394s] loss 2.8266 spec 2.03 dB wave 0.199
+[   396s] loss 2.8266 spec 2.03 dB wave 0.199
+[   398s] loss 2.8266 spec 2.03 dB wave 0.199
+[   399s] loss 2.8266 spec 2.03 dB wave 0.199
+[   407s] loss 2.8266 spec 2.03 dB wave 0.199
+[   418s] loss 2.8266 spec 2.03 dB wave 0.199
+[   420s] loss 2.8266 spec 2.03 dB wave 0.199
+[   427s] loss 2.8266 spec 2.03 dB wave 0.199
+[   433s] loss 2.8266 spec 2.03 dB wave 0.199
+[   434s] loss 2.8266 spec 2.03 dB wave 0.199
+[   437s] loss 2.8266 spec 2.03 dB wave 0.199
+done 2.8266094701087154
+(0, 1, 0, 5, 5, 10) spec 1.94 dB  bias -1.09 dB  wave 0.322
+(0, 1, 5, 0, 5, 10) spec 1.86 dB  bias -0.63 dB  wave 0.170
+(0, 1, 5, 5, 0, 10) spec 1.91 dB  bias -0.64 dB  wave 0.109
+(0, 1, 5, 5, 5, 0) spec 1.83 dB  bias -0.91 dB  wave 0.023
+(0, 1, 5, 5, 5, 5) spec 2.20 dB  bias -1.14 dB  wave 0.189
+(0, 1, 5, 5, 5, 10) spec 1.85 dB  bias -0.85 dB  wave 0.217
+(0, 1, 5, 5, 10, 10) spec 1.85 dB  bias -0.51 dB  wave 0.310
+(0, 1, 5, 10, 5, 10) spec 1.85 dB  bias -0.78 dB  wave 0.549
+(0, 1, 10, 5, 5, 10) spec 1.86 dB  bias -0.66 dB  wave 0.228
+(0, 2, 0, 5, 5, 10) spec 2.27 dB  bias -1.46 dB  wave 0.213
+(0, 2, 5, 0, 5, 10) spec 2.19 dB  bias -1.01 dB  wave 0.124
+(0, 2, 5, 5, 0, 10) spec 2.28 dB  bias -1.02 dB  wave 0.092
+(0, 2, 5, 5, 5, 0) spec 1.89 dB  bias -0.15 dB  wave 0.022
+(0, 2, 5, 5, 5, 5) spec 2.11 dB  bias -1.06 dB  wave 0.119
+(0, 2, 5, 5, 5, 10) spec 2.16 dB  bias -1.19 dB  wave 0.152
+(0, 2, 5, 5, 10, 10) spec 2.17 dB  bias -0.84 dB  wave 0.204
+(0, 2, 5, 10, 5, 10) spec 2.13 dB  bias -1.09 dB  wave 0.374
+(0, 2, 10, 5, 5, 10) spec 2.18 dB  bias -1.00 dB  wave 0.168

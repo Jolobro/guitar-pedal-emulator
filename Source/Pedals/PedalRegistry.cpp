@@ -1,9 +1,16 @@
 #include "Pedal.h"
 
 #include "BixonicExpandora.h"
+#include "BossOD3.h"
 #include "CleanBoost.h"
 #include "DeviEverShoegazer.h"
+#include "EHXBadStone.h"
+#include "EHXDeluxeMemoryMan.h"
+#include "EHXEchoflanger.h"
+#include "EHXSmallClone.h"
+#include "EHXSmallStone.h"
 #include "IbanezDE7.h"
+#include "JHSMuffuletta.h"
 #include "LovetoneBigCheese.h"
 #include "LovetoneBrownSource.h"
 #include "LovetoneDoppelganger.h"
@@ -12,11 +19,13 @@
 #include "LovetoneRingStinger.h"
 #include "LovetoneWobulator.h"
 #include "Marshall.h"
+#include "OxfordDrive.h"
 #include "RogerMayer.h"
 #include "SolaSoundToneBender.h"
 #include "TestDrive.h"
 #include "TubeFactor.h"
 #include "XXLDistortion.h"
+#include "ZvexFuzzFactory.h"
 
 namespace pe
 {
@@ -52,6 +61,16 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<BixonicExpandora>(),
         makeType<DeviEverShoegazer>(),
         makeType<IbanezDE7>(),
+        makeType<ZvexFuzzFactory>(),
+        makeType<ZvexFuzzFactory7>(),
+        makeType<EHXDeluxeMemoryMan>(),
+        makeType<EHXSmallStone>(),
+        makeType<EHXBadStone>(),
+        makeType<EHXSmallClone>(),
+        makeType<EHXEchoflanger>(),
+        makeType<BossOD3>(),
+        makeType<JHSMuffuletta>(),
+        makeType<OxfordDrive>(),
     };
     return types;
 }

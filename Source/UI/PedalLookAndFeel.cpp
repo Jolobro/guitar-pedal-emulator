@@ -75,7 +75,9 @@ void PedalLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
         drawChickenHead (g, centre, radius * 0.64f, angle, slider.isMouseOverOrDragging());
         return;
     }
-    if (style == "marshall" || style == "silverSkirt" || style == "chromeCap" || style == "davies" || style == "toneLok")
+    if (style == "marshall" || style == "silverSkirt" || style == "chromeCap" || style == "davies" || style == "toneLok"
+        || style == "glossyDome" || style == "whiteScallop" || style == "ehx"
+        || style == "bossBig" || style == "bossChecker" || style == "jhs" || style == "smoothBlack")
     {
         const auto pointer = juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("pointerColour", (juce::int64) 0xfff4f4f0));
         drawPanelKnob (g, style, centre, radius, angle, pointer, slider.isMouseOverOrDragging());
@@ -179,7 +181,9 @@ juce::Path flutedEdge (juce::Point<float> c, float r, int n, float depth, float 
     for (int i = 0; i <= steps; ++i)
     {
         const auto a = juce::MathConstants<float>::twoPi * (float) i / (float) steps;
-        const auto wave = 0.5f + 0.5f * std::cos ((float) n * (a + rotation));
+        // `a` runs clockwise from 12 o'clock, like the pointer's angle, so the flutes must be
+        // shifted by -rotation to turn the same way as the pointer (+rotation spun them backwards).
+        const auto wave = 0.5f + 0.5f * std::cos ((float) n * (a - rotation));
         const auto rr = r * (1.0f - depth * std::pow (wave, 6.0f));
         const juce::Point<float> pt (c.x + rr * std::sin (a), c.y - rr * std::cos (a));
         if (i == 0)
@@ -228,6 +232,72 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
     // shadow on the enclosure
     g.setColour (juce::Colours::black.withAlpha (0.45f));
     g.fillEllipse (c.x - r + 1.0f, c.y - r + 3.0f, r * 2.0f, r * 2.0f);
+
+    if (style == "jhs" || style == "jhsDot")
+    {
+        // JHS: a round yellow skirt under a seven-lobed yellow cap that turns with the knob, a white
+        // line from the middle out across the cap; rotaries also carry a white dot on the skirt
+        const juce::Colour yellow (0xfff4c20d);
+        fillDisc (g, c, r, yellow.brighter (0.15f + lift), yellow.darker (0.35f));
+        g.setColour (juce::Colour (0xff8a6a00).withAlpha (0.6f));
+        g.drawEllipse (c.x - r + 0.5f, c.y - r + 0.5f, r * 2.0f - 1.0f, r * 2.0f - 1.0f, 1.0f);
+        // the cap: seven rounded points with scooped sides between them (the reverse of a fluted edge)
+        const auto capR = r * 0.8f;
+        juce::Path cap;
+        for (int i = 0; i <= 360; ++i)
+        {
+            const auto a = juce::MathConstants<float>::twoPi * (float) i / 360.0f;
+            const auto peak = 0.5f + 0.5f * std::cos (7.0f * (a - angle - juce::MathConstants<float>::pi / 7.0f));
+            const auto rr = capR * (0.84f + 0.16f * std::pow (peak, 2.5f));
+            const juce::Point<float> pt (c.x + rr * std::sin (a), c.y - rr * std::cos (a));
+            i == 0 ? cap.startNewSubPath (pt) : cap.lineTo (pt);
+        }
+        cap.closeSubPath();
+        g.setColour (juce::Colours::black.withAlpha (0.25f));
+        g.fillPath (cap, juce::AffineTransform::translation (0.0f, 2.0f));
+        g.setGradientFill (juce::ColourGradient (yellow.brighter (0.35f + lift), c.x - capR * 0.4f, c.y - capR,
+                                                 yellow.darker (0.12f), c.x + capR * 0.3f, c.y + capR, false));
+        g.fillPath (cap);
+        g.setColour (juce::Colour (0xffb88f00).withAlpha (0.7f));
+        g.strokePath (cap, juce::PathStrokeType (0.8f));
+        line (g, c, angle, r * 0.08f, capR * 0.72f, juce::jmax (2.2f, r * 0.1f), pointer);
+        if (style == "jhsDot")
+        {
+            const auto dot = c + juce::Point<float> (std::sin (angle), -std::cos (angle)) * (r * 0.9f);
+            g.setColour (pointer);
+            g.fillEllipse (dot.x - r * 0.07f, dot.y - r * 0.07f, r * 0.14f, r * 0.14f);
+        }
+        return;
+    }
+
+    if (style == "smoothBlack")
+    {
+        // EHX Nano: a smooth matte black cylinder, a soft bevel round the top, a white line to the edge
+        fillDisc (g, c, r, juce::Colour (0xff2e2e31).brighter (lift), juce::Colour (0xff050506));
+        fillDisc (g, c, r * 0.86f, juce::Colour (0xff1d1d20).brighter (lift), juce::Colour (0xff101012));
+        g.setColour (juce::Colours::white.withAlpha (0.09f));
+        g.drawEllipse (c.x - r * 0.86f, c.y - r * 0.86f, r * 1.72f, r * 1.72f, 1.0f);
+        g.setColour (juce::Colours::black);
+        g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.2f);
+        line (g, c, angle, r * 0.25f, r * 0.9f, juce::jmax (2.4f, r * 0.07f), pointer);
+        return;
+    }
+    if (style == "ehx")
+    {
+        // Electro-Harmonix big box: a black knob with a finely knurled side, a flat matte top and
+        // a short white line near the edge; a sliver of the silver shaft collar shows underneath
+        g.setColour (juce::Colour (0xffb9bbbe));
+        g.drawEllipse (c.x - r + 0.5f, c.y - r + 1.5f, r * 2.0f - 1.0f, r * 2.0f - 1.0f, 1.2f);
+        auto side = flutedEdge (c, r * 0.97f, 40, 0.04f, angle);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3c3d41).brighter (lift), c.x - r * 0.3f, c.y - r,
+                                                 juce::Colour (0xff050506), c.x + r * 0.3f, c.y + r, false));
+        g.fillPath (side);
+        fillDisc (g, c, r * 0.8f, juce::Colour (0xff2a2b2f).brighter (lift), juce::Colour (0xff0d0d0f));
+        g.setColour (juce::Colours::white.withAlpha (0.07f));
+        g.drawEllipse (c.x - r * 0.8f, c.y - r * 0.8f, r * 1.6f, r * 1.6f, 1.0f);
+        line (g, c, angle, r * 0.5f, r * 0.76f, juce::jmax (2.0f, r * 0.07f), pointer);
+        return;
+    }
 
     if (style == "marshall")
     {
@@ -287,6 +357,92 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         g.setColour (juce::Colours::white.withAlpha (0.5f));
         g.drawEllipse (c.x - capR * 0.88f, c.y - capR * 0.88f, capR * 1.76f, capR * 1.76f, 0.8f);
         line (g, c, angle, 0.0f, capR * 0.85f, juce::jmax (2.0f, r * 0.09f), juce::Colour (0xff2a2b2e));
+        return;
+    }
+    if (style == "glossyDome")
+    {
+        // ZVEX Vexter: a big domed black knob with a glossy reflection and a white line
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2f3a44).brighter (lift), c.x, c.y - r,
+                                                 juce::Colour (0xff050608), c.x, c.y + r, false));
+        g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
+        // the reflection: a soft blue-grey band across the dome, and a bright rim on top
+        juce::Path band;
+        band.addEllipse (c.x - r * 0.82f, c.y - r * 0.25f, r * 1.64f, r * 0.8f);
+        g.setColour (juce::Colour (0xff5d7488).withAlpha (0.45f));
+        g.fillPath (band);
+        g.setColour (juce::Colours::white.withAlpha (0.28f));
+        g.drawEllipse (c.x - r * 0.93f, c.y - r * 0.93f, r * 1.86f, r * 1.86f, 1.2f);
+        g.setColour (juce::Colours::white.withAlpha (0.2f));
+        g.fillEllipse (c.x - r * 0.55f, c.y - r * 0.8f, r * 0.7f, r * 0.32f);
+        g.setColour (juce::Colours::black);
+        g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.5f);
+        line (g, c, angle, r * 0.35f, r * 0.9f, juce::jmax (3.0f, r * 0.11f), juce::Colour (0xfff7f7f4));
+        return;
+    }
+    if (style == "whiteScallop")
+    {
+        // ZVEX hand-painted boxes: white scalloped knob, pinkish shading, black line
+        auto knob = flutedEdge (c, r, 9, 0.09f, angle);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.brighter (lift), c.x - r * 0.4f, c.y - r,
+                                                 juce::Colour (0xffe6cfcf), c.x + r * 0.4f, c.y + r, false));
+        g.fillPath (knob);
+        g.setColour (juce::Colour (0xffc9a9a9));
+        g.strokePath (knob, juce::PathStrokeType (0.8f));
+        fillDisc (g, c, r * 0.7f, juce::Colours::white, juce::Colour (0xfff0e6e4));
+        line (g, c, angle, r * 0.15f, r * 0.62f, juce::jmax (2.0f, r * 0.08f), juce::Colour (0xff141414));
+        return;
+    }
+    if (style == "bossBig" || style == "bossChecker")
+    {
+        // Boss compact knobs: black skirt, big brushed warm-silver cap, the white line on the skirt
+        const bool checker = style == "bossChecker";
+        auto skirt = checker ? flutedEdge (c, r, 40, 0.03f, angle) : flutedEdge (c, r, 22, 0.07f, angle);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff38383a).brighter (lift), c.x, c.y - r,
+                                                 juce::Colour (0xff040404), c.x, c.y + r, false));
+        g.fillPath (skirt);
+        const auto capR = r * (checker ? 0.66f : 0.6f);
+        if (checker)
+        {
+            // two rows of alternating light and dark squares round the skirt, turning with the knob
+            const int n = 28;
+            const float rows[] = { capR + (r - capR) * 0.08f, capR + (r - capR) * 0.5f, r * 0.97f };
+            for (int row = 0; row < 2; ++row)
+                for (int i = 0; i < n; ++i)
+                {
+                    if ((i + row) % 2 != 0)
+                        continue;
+                    const auto a0 = angle + juce::MathConstants<float>::twoPi * (float) i / (float) n;
+                    const auto a1 = a0 + juce::MathConstants<float>::twoPi / (float) n;
+                    juce::Path cell;
+                    cell.addCentredArc (c.x, c.y, rows[row + 1], rows[row + 1], 0.0f, a0, a1, true);
+                    cell.addCentredArc (c.x, c.y, rows[row], rows[row], 0.0f, a1, a0, false);
+                    cell.closeSubPath();
+                    g.setColour (juce::Colour (0xff4a4a4c).brighter (lift).withAlpha (row == 0 ? 0.95f : 0.8f));
+                    g.fillPath (cell);
+                }
+        }
+        else
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.1f));
+            g.drawEllipse (c.x - r * 0.86f, c.y - r * 0.86f, r * 1.72f, r * 1.72f, 0.7f);
+        }
+        line (g, c, angle, capR + 1.0f, r * 0.97f, juce::jmax (2.0f, r * 0.08f), juce::Colour (0xfff7f7f2));
+        // the cap: a gold-tinted brushed aluminium disc lit from the top left
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8c7a4).brighter (lift), c.x - capR * 0.6f, c.y - capR,
+                                                 juce::Colour (0xff76664b), c.x + capR * 0.6f, c.y + capR, false));
+        g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
+        for (float rr = capR * 0.12f; rr < capR; rr += 1.2f)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.07f));
+            g.drawEllipse (c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f, 0.5f);
+        }
+        juce::Path sheen; // the bright wedge of a spun cap
+        sheen.addPieSegment (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f, -0.9f, -0.2f, 0.0f);
+        sheen.addPieSegment (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f, 2.25f, 2.95f, 0.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.fillPath (sheen);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f, 0.9f);
         return;
     }
     // davies: small black fluted knob, white line

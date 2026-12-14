@@ -781,7 +781,766 @@ PanelDesign ibanezDE7()
     };
     return d;
 }
+//==============================================================================
+/** Text as an outline path (for bubble letters drawn with a fill and a stroke). */
+juce::Path textPath (const juce::String& text, const juce::Font& f, float x, float baseline)
+{
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText (f, text, x, baseline);
+    juce::Path p;
+    glyphs.createPath (p);
+    return p;
+}
+
+PanelDesign fuzzFactory()
+{
+    static const juce::Colour ink (0xff141414);
+    PanelDesign d;
+    d.width = 430;
+    d.height = 310;
+    d.at = { { 58, 78 }, { 136, 78 }, { 214, 78 }, { 292, 78 }, { 370, 78 } }; // vol gate comp drive stab
+    d.bypassAt = { 182, 222 };
+    d.ledAt = Pt (182, 172);
+    d.ledCaption = false;
+    d.screws = false;
+    d.knobStyle = PanelDesign::KnobStyle::glossyDome;
+    d.knobDiameter = 68.0f;
+    d.printKnobLabels = false;
+    d.labelColour = ink;
+    d.art = [] (juce::Graphics& g, Rect)
+    {
+        // hand-lettered control names
+        const auto hand = font ("Chalkboard SE", 25.0f);
+        for (auto [text, x] : { std::pair { "vol", 58.0f }, std::pair { "gate", 136.0f }, std::pair { "comp", 214.0f },
+                                std::pair { "drive", 292.0f }, std::pair { "stab", 370.0f } })
+            print (g, text, hand, ink, { x - 40, 116, 80, 30 });
+        printRotated (g, "out", font ("Chalkboard SE", 15.0f), ink, { 0, 140, 40, 18 }, 90.0f);
+        printRotated (g, "in", font ("Chalkboard SE", 15.0f), ink, { 398, 140, 30, 18 }, 90.0f);
+
+        // little painted doodles between the knobs
+        auto star = [&] (Pt c, float r, juce::Colour col)
+        {
+            juce::Path p;
+            p.addStar (c, 5, r * 0.45f, r, 0.0f);
+            g.setColour (col);
+            g.fillPath (p);
+        };
+        star ({ 97, 36 }, 9.0f, juce::Colour (0xfff5c518));
+        g.setColour (juce::Colour (0xff9d8fd6));
+        g.fillEllipse (166, 28, 16, 16);
+        g.setColour (juce::Colours::white);
+        g.drawEllipse (169, 31, 10, 10, 1.2f);
+        g.drawLine (174, 31, 174, 41, 1.2f);
+        for (int i = 0; i < 6; ++i) // a red-and-white flower
+        {
+            const auto a = (float) i * juce::MathConstants<float>::twoPi / 6.0f;
+            g.setColour (i % 2 == 0 ? juce::Colour (0xffe0382f) : juce::Colours::white);
+            g.fillEllipse (331 + 6.0f * std::sin (a) - 4.0f, 34 - 6.0f * std::cos (a) - 4.0f, 8, 8);
+        }
+        g.setColour (juce::Colour (0xff3faa3c));
+        g.fillEllipse (328, 31, 6, 6);
+
+        // the bubble-letter logo, every letter its own colour
+        const juce::Colour colours[] { juce::Colour (0xffe8262b), juce::Colour (0xffef6a1c), juce::Colour (0xfff2a516),
+                                       juce::Colour (0xfff7d21b), juce::Colour (0xffe8262b), juce::Colour (0xffef6a1c) };
+        auto bubble = [&] (const juce::String& word, float x, float baseline, float size, int colourOffset)
+        {
+            const auto f = font ("Chalkboard SE", size);
+            float cx = x;
+            for (int i = 0; i < word.length(); ++i)
+            {
+                const auto letter = word.substring (i, i + 1);
+                auto p = textPath (letter, f, cx, baseline + (i % 2 == 0 ? 0.0f : -3.0f));
+                g.setColour (ink);
+                g.strokePath (p, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setColour (colours[(size_t) ((i + colourOffset) % 6)]);
+                g.fillPath (p);
+                cx += juce::GlyphArrangement::getStringWidth (f, letter) * 0.92f;
+            }
+        };
+        bubble ("Fuzz", 26, 222, 66, 0);
+        bubble ("Factory", 16, 280, 52, 3);
+
+        // the ZVEX "planet Z" badge above the LED
+        g.setColour (ink);
+        g.drawEllipse (172, 146, 20, 20, 1.5f);
+        print (g, "Z", font ("Futura", 13), ink, { 172, 146, 20, 20 });
+        g.drawEllipse (163, 152, 38, 8, 1.0f);
+
+        print (g, "VEXTER SERIES", font ("Helvetica Neue", 12), ink, { 250, 156, 150, 16 });
+        print (g, "Z V E X", font ("Futura", 44), ink, { 230, 176, 190, 48 });
+        print (g, "E F F E C T S", font ("Futura", 17), ink, { 240, 226, 170, 22 });
+    };
+    return d;
+}
+
+/** An original cartoon cat (a tuxedo cat sitting up, tail curled round), drawn at c, height h. */
+void drawCat (juce::Graphics& g, Pt c, float h)
+{
+    const auto s = h / 100.0f;
+    const auto at = [&] (float x, float y) { return Pt (c.x + x * s, c.y + y * s); };
+    const juce::Colour black (0xff1b1b1f), white (0xfffaf6ee), outline (0xff0b0b0d);
+    const juce::PathStrokeType stroke (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
+    // tail, curling round the front paws
+    juce::Path tail;
+    tail.startNewSubPath (at (22, 38));
+    tail.cubicTo (at (48, 30), at (46, 52), at (18, 50));
+    g.setColour (outline);
+    g.strokePath (tail, juce::PathStrokeType (9.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (black);
+    g.strokePath (tail, juce::PathStrokeType (6.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // body: a pear shape, black with a white chest
+    juce::Path body;
+    body.startNewSubPath (at (-12, -12));
+    body.cubicTo (at (-30, 10), at (-30, 48), at (-16, 52));
+    body.lineTo (at (16, 52));
+    body.cubicTo (at (30, 48), at (30, 10), at (12, -12));
+    body.closeSubPath();
+    g.setColour (black);
+    g.fillPath (body);
+    juce::Path chest;
+    chest.startNewSubPath (at (-8, -6));
+    chest.cubicTo (at (-16, 18), at (-12, 44), at (0, 50));
+    chest.cubicTo (at (12, 44), at (16, 18), at (8, -6));
+    chest.closeSubPath();
+    g.setColour (white);
+    g.fillPath (chest);
+    g.setColour (outline);
+    g.strokePath (body, stroke);
+    // white front paws
+    for (float x : { -9.0f, 9.0f })
+    {
+        g.setColour (white);
+        g.fillEllipse (Rect (at (x - 7, 45), at (x + 7, 55)));
+        g.setColour (outline);
+        g.drawEllipse (Rect (at (x - 7, 45), at (x + 7, 55)), 1.6f);
+    }
+
+    // head: round, with pointed ears
+    juce::Path head;
+    head.startNewSubPath (at (-26, -24));
+    head.lineTo (at (-24, -52)); // left ear tip
+    head.lineTo (at (-10, -40));
+    head.quadraticTo (at (0, -43), at (10, -40));
+    head.lineTo (at (24, -52)); // right ear tip
+    head.lineTo (at (26, -24));
+    head.cubicTo (at (28, -4), at (14, 4), at (0, 4));
+    head.cubicTo (at (-14, 4), at (-28, -4), at (-26, -24));
+    head.closeSubPath();
+    g.setColour (black);
+    g.fillPath (head);
+    g.setColour (outline);
+    g.strokePath (head, stroke);
+    // pink inner ears
+    g.setColour (juce::Colour (0xfff2a0b0));
+    for (float side : { -1.0f, 1.0f })
+    {
+        juce::Path ear;
+        ear.addTriangle (at (side * 21, -46), at (side * 21, -32), at (side * 12, -38));
+        g.fillPath (ear);
+    }
+    // white muzzle blaze
+    juce::Path muzzle;
+    muzzle.addEllipse (Rect (at (-13, -16), at (13, 3)));
+    g.setColour (white);
+    g.fillPath (muzzle);
+    juce::Path blaze;
+    blaze.addTriangle (at (0, -34), at (-6, -14), at (6, -14));
+    g.fillPath (blaze);
+
+    // big green eyes with a glint
+    for (float x : { -11.0f, 11.0f })
+    {
+        const Rect eye (at (x - 6, -30), at (x + 6, -16));
+        g.setColour (juce::Colour (0xff8fd14f));
+        g.fillEllipse (eye);
+        g.setColour (outline);
+        g.drawEllipse (eye, 1.2f);
+        g.fillEllipse (Rect (at (x - 2, -28), at (x + 2, -18)));
+        g.setColour (juce::Colours::white);
+        g.fillEllipse (Rect (at (x + 1, -27), at (x + 3.4f, -24.6f)));
+    }
+    // nose, mouth and whiskers
+    juce::Path nose;
+    nose.addTriangle (at (-3, -12), at (3, -12), at (0, -9));
+    g.setColour (juce::Colour (0xffe77d93));
+    g.fillPath (nose);
+    juce::Path mouth;
+    mouth.startNewSubPath (at (-5, -6));
+    mouth.quadraticTo (at (-2, -4), at (0, -8.5f));
+    mouth.quadraticTo (at (2, -4), at (5, -6));
+    g.setColour (outline);
+    g.strokePath (mouth, juce::PathStrokeType (1.3f));
+    g.setColour (outline.withAlpha (0.8f));
+    for (float side : { -1.0f, 1.0f })
+        for (float dy : { -3.0f, 1.0f })
+            g.drawLine (juce::Line<float> (at (side * 12, -8 + dy * 0.4f), at (side * 32, -10 + dy * 1.6f)), 1.0f);
+}
+
+PanelDesign fuzzFactory7()
+{
+    static const juce::Colour orange (0xfff2741f), cream (0xfffbf3e6), ink (0xff181818), red (0xffd8231f);
+    const Pt centre (165, 150);
+    constexpr float radius = 96.0f;
+    auto around = [centre] (float degrees)
+    {
+        const auto a = juce::degreesToRadians (degrees);
+        return Pt (centre.x + radius * std::sin (a), centre.y - radius * std::cos (a));
+    };
+    PanelDesign d;
+    d.width = 330;
+    d.height = 450;
+    // vol, gate, comp, drive, stab, tone, subs ("fat" on the pedal), tone footswitch
+    d.at = { around (-104), around (-52), around (0), around (52), around (104), around (-154), around (154), { 64, 400 } };
+    d.bypassAt = { 266, 400 };
+    d.ledAt = Pt (centre.x, centre.y + 24);
+    d.ledCaption = false;
+    d.screws = false;
+    d.knobStyle = PanelDesign::KnobStyle::whiteScallop;
+    d.knobDiameter = 48.0f;
+    d.printKnobLabels = false;
+    d.printSwitchLabels = false;
+    d.labelColour = cream;
+    d.art = [centre] (juce::Graphics& g, Rect)
+    {
+        // one clean star outline behind the knob ring
+        juce::Path star;
+        star.addStar (centre, 5, 62.0f, 128.0f, 0.0f);
+        g.setColour (cream);
+        g.strokePath (star, juce::PathStrokeType (5.0f, juce::PathStrokeType::mitered));
+        g.setColour (ink);
+        g.strokePath (star, juce::PathStrokeType (1.2f, juce::PathStrokeType::mitered));
+
+        // the window onto the two germanium transistors
+        const Rect window (centre.x - 40, centre.y - 40, 80, 80);
+        g.setColour (juce::Colour (0xff0d0d10));
+        g.fillEllipse (window);
+        g.setColour (juce::Colour (0xffd23a2a).withAlpha (0.35f));
+        g.drawEllipse (window.reduced (3.0f), 3.0f);
+        for (float dx : { -17.0f, 17.0f })
+        {
+            const Rect can (centre.x + dx - 13, centre.y - 19, 26, 26);
+            g.setColour (juce::Colour (0xffe9b4a6).withAlpha (0.6f));
+            g.drawEllipse (can.expanded (2.5f), 2.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd9d6d2), can.getX(), can.getY(),
+                                                     juce::Colour (0xff6b625c), can.getRight(), can.getBottom(), false));
+            g.fillEllipse (can);
+            g.setColour (juce::Colour (0xffb04a36));
+            for (float leg : { -5.0f, 0.0f, 5.0f })
+                g.drawLine (centre.x + dx + leg, centre.y + 8, centre.x + dx + leg * 1.4f, centre.y + 30, 1.0f);
+        }
+
+        // control names round the window, each facing its knob
+        const auto small = font ("Futura", 11.0f);
+        for (auto [name, degrees] : { std::pair { "VOLUME", -104.0f }, std::pair { "GATE", -52.0f }, std::pair { "COMP", 0.0f },
+                                      std::pair { "DRIVE", 52.0f }, std::pair { "STAB", 104.0f }, std::pair { "TONE", -154.0f },
+                                      std::pair { "FAT", 154.0f } })
+        {
+            const auto a = juce::degreesToRadians (degrees);
+            const Pt p (centre.x + 54.0f * std::sin (a), centre.y - 54.0f * std::cos (a));
+            auto rotation = degrees;
+            if (std::abs (degrees) > 90.0f)
+                rotation += 180.0f; // keep the lower names upright
+            printRotated (g, name, small, cream, { p.x - 30, p.y - 7, 60, 14 }, rotation);
+        }
+
+        // the title, kept simple
+        print (g, "FUZZ FACTORY", font ("Futura", 30), cream, { 18, 270, 250, 36 }, juce::Justification::centredLeft);
+        const Rect seven (262, 262, 52, 52);
+        g.setColour (cream);
+        g.fillEllipse (seven);
+        print (g, "7", font ("Futura", 40), red, seven.translated (0, 1));
+        print (g, "ZVEX", font ("Futura", 14), cream.withAlpha (0.85f), { 18, 306, 80, 16 }, juce::Justification::centredLeft);
+
+        drawCat (g, { 165, 370 }, 96.0f);
+    };
+    return d;
+}
+
 } // namespace
+
+//==============================================================================
+/** Boss OD-3, from the user's photo: orange-yellow compact box, big Level and Drive knobs either side of
+    the CHECK LED, the small checkered Tone knob between them, the hinged plate printed OUTPUT / INPUT
+    and "OverDrive OD-3" over a black rubber pad with the BOSS logo moulded in. */
+static PanelDesign bossOD3()
+{
+    static const juce::Colour ink (0xff1a1714);
+    PanelDesign d;
+    d.width = 220;
+    d.height = 412;
+    d.at = { { 55, 52 }, { 110, 92 }, { 162, 52 } }; // Level, Tone, Drive
+    d.knobStyle = PanelDesign::KnobStyle::bossBig;
+    d.knobStyles = { PanelDesign::KnobStyle::bossBig, PanelDesign::KnobStyle::bossChecker, PanelDesign::KnobStyle::bossBig };
+    d.knobDiameter = 60.0f;
+    d.knobDiameters = { 60.0f, 44.0f, 60.0f };
+    d.treadle = juce::Rectangle<float> (4.0f, 136.0f, 212.0f, 270.0f);
+    d.bypassAt = { 110, 270 };
+    d.ledAt = Pt (109, 26);
+    d.ledCaption = false;
+    d.screws = false;
+    d.printKnobLabels = false;
+    d.labelColour = ink;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        const auto helv = [] (float h) { return juce::Font (juce::FontOptions ("Helvetica Neue", "Bold", h)); };
+        const auto dot = [&g] (Pt p) { g.setColour (ink); g.fillEllipse (p.x - 2.3f, p.y - 2.3f, 4.6f, 4.6f); };
+
+        // the fixed top section is a touch lighter than the hinged plate
+        g.setColour (juce::Colours::white.withAlpha (0.07f));
+        g.fillRect (body.withBottom (133.0f));
+
+        // knob markings: a dot at 12 o'clock and one at each end of the travel
+        for (float x : { 55.0f, 162.0f })
+        {
+            dot ({ x + 1.5f, 19.0f });
+            dot ({ x - 17.0f, 87.0f });
+            dot ({ x + 20.0f, 87.0f });
+        }
+        print (g, "LEVEL", helv (13.5f), ink, { 22, 98, 70, 16 });
+        print (g, "DRIVE", helv (13.5f), ink, { 127, 98, 70, 16 });
+        print (g, "TONE", helv (13.0f), ink, { 80, 55, 60, 15 });
+        print (g, "CHECK", helv (8.5f), ink, { 84, 11, 50, 10 });
+
+        // the seam where the plate hinges up
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRect (body.getX(), 133.0f, body.getWidth(), 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.3f));
+        g.fillRect (body.getX(), 135.0f, body.getWidth(), 1.0f);
+
+        // jack legends with their arrows (signal flows right to left)
+        const auto arrow = [&g] (float x0, float x1, float y)
+        {
+            juce::Path p;
+            p.startNewSubPath (x1, y);
+            p.lineTo (x0 + 2.0f, y);
+            p.startNewSubPath (x0 + 7.0f, y - 5.5f);
+            p.lineTo (x0 + 1.5f, y);
+            p.lineTo (x0 + 7.0f, y + 5.5f);
+            g.setColour (ink);
+            g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        arrow (15, 31, 160);
+        print (g, "OUTPUT", helv (13.0f), ink, { 35, 152, 64, 16 }, juce::Justification::centredLeft);
+        print (g, "INPUT", helv (13.0f), ink, { 134, 152, 54, 16 }, juce::Justification::centredRight);
+        arrow (189, 206, 160);
+
+        // model name
+        print (g, "OverDrive", juce::Font (juce::FontOptions ("Avenir Next", "Medium", 52.0f)), ink, { 10, 192, 200, 46 });
+        print (g, "OD-3", juce::Font (juce::FontOptions ("Avenir Next", "Medium", 27.0f)), ink, { 130, 230, 74, 24 },
+               juce::Justification::centredRight);
+
+        // rubber pad with the logo moulded in
+        const Rect pad (11, 257, 199, 124);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRoundedRectangle (pad.translated (0.0f, 1.5f).expanded (1.0f), 7.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff252622), pad.getX(), pad.getY(),
+                                                 juce::Colour (0xff161714), pad.getX(), pad.getBottom(), false));
+        g.fillRoundedRectangle (pad, 6.0f);
+        juce::Random rng (3);
+        for (int i = 0; i < 700; ++i) // matte rubber grain
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.015f + 0.02f * rng.nextFloat()));
+            g.fillRect (pad.getX() + rng.nextFloat() * pad.getWidth(), pad.getY() + rng.nextFloat() * pad.getHeight(), 1.0f, 1.0f);
+        }
+
+        // moulded logo: a raised outline caught by the light on its top edge, no colour of its own
+        const auto emboss = [&g] (const juce::Path& p)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.13f));
+            g.strokePath (p, juce::PathStrokeType (1.2f), juce::AffineTransform::translation (0.0f, -0.8f));
+            g.setColour (juce::Colours::black.withAlpha (0.7f));
+            g.strokePath (p, juce::PathStrokeType (1.2f), juce::AffineTransform::translation (0.0f, 0.8f));
+            g.setColour (juce::Colour (0xff1e1f1b));
+            g.fillPath (p);
+        };
+        {
+            juce::Path badge; // the square badge with its "b"
+            badge.addRoundedRectangle (30.0f, 268.0f, 34.0f, 34.0f, 3.0f);
+            emboss (badge);
+            juce::Path b;
+            b.addRoundedRectangle (39.0f, 273.0f, 4.5f, 24.0f, 1.0f);
+            b.addEllipse (39.0f, 281.0f, 17.0f, 16.0f);
+            juce::Path hole;
+            hole.addEllipse (43.5f, 285.0f, 8.0f, 8.0f);
+            b.addPath (hole);
+            b.setUsingNonZeroWinding (false);
+            emboss (b);
+
+            juce::GlyphArrangement ga;
+            ga.addFittedText (juce::Font (juce::FontOptions ("Arial Black", 50.0f, juce::Font::plain)).withHorizontalScale (1.1f),
+                              "BOSS", 70.0f, 264.0f, 122.0f, 42.0f, juce::Justification::centred, 1);
+            juce::Path word;
+            ga.createPath (word);
+            emboss (word);
+        }
+    };
+    return d;
+}
+
+//==============================================================================
+/** TKOG Oxford Drive V2, from the user's photo: 1590B matte black box with gold rounded lettering,
+    BASS / CONTOUR / TREBLE across the top, the CLIP and VOICE mini toggles beside GAIN and VOLUME,
+    the big OXFORD DRIVE title, script "tkog" bottom left, clear LED and "BYPASS" bottom right. */
+static PanelDesign oxfordDrive()
+{
+    static const juce::Colour gold (0xffd9b45a);
+    PanelDesign d;
+    d.width = 262;
+    d.height = 430;
+    // Bass, Contour, Treble, Gain, Volume, Clip, Voice
+    d.at = { { 50, 96 }, { 131, 96 }, { 212, 96 }, { 172, 190 }, { 226, 190 }, { 40, 190 }, { 112, 190 } };
+    d.bypassAt = { 131, 368 };
+    d.ledAt = Pt (212, 352);
+    d.ledCaption = false;
+    d.screws = false;
+    d.jacks = 2;
+    d.knobStyle = PanelDesign::KnobStyle::marshall; // black ribbed knobs, white pointer
+    d.knobDiameter = 38.0f;
+    d.printKnobLabels = false;
+    d.labelColour = gold;
+    d.switchText = gold;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        // matte finish: a faint speckle
+        juce::Random rng (7);
+        for (int i = 0; i < 900; ++i)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.018f + 0.02f * rng.nextFloat()));
+            g.fillRect (body.getX() + rng.nextFloat() * body.getWidth(), body.getY() + rng.nextFloat() * body.getHeight(), 1.0f, 1.0f);
+        }
+        const auto rounded = [] (float h) { return juce::Font (juce::FontOptions ("Arial Rounded MT Bold", h, juce::Font::plain)); };
+        const auto label = rounded (10.5f);
+        // jack legends along the top edge (OUTPUT left, INPUT right, power between)
+        print (g, "OUTPUT", rounded (7.5f), gold, { body.getX() + body.getWidth() * 0.25f - 30, 40, 60, 9 });
+        print (g, "INPUT", rounded (7.5f), gold, { body.getX() + body.getWidth() * 0.75f - 30, 40, 60, 9 });
+        print (g, "+9V DC", rounded (7.5f), gold, { 106, 22, 50, 9 });
+        struct Name { float x, y; const char* text; };
+        for (auto n : { Name { 50, 96, "BASS" }, Name { 131, 96, "CONTOUR" }, Name { 212, 96, "TREBLE" },
+                        Name { 172, 190, "GAIN" }, Name { 226, 190, "VOLUME" } })
+            print (g, n.text, label, gold, { n.x - 34, n.y - 36, 68, 12 });
+        // the contour symbol: a hump then a dip, above the name
+        {
+            juce::Path s;
+            s.startNewSubPath (116, 51);
+            s.cubicTo (121, 43, 126, 43, 131, 51);
+            s.cubicTo (136, 59, 141, 59, 146, 51);
+            g.setColour (gold);
+            g.strokePath (s, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        print (g, "OXFORD", rounded (44.0f), gold, { 14, 232, 234, 48 });
+        print (g, "DRIVE", rounded (44.0f), gold, { 14, 276, 234, 48 });
+        print (g, "tkog", font ("Snell Roundhand", 30), gold, { 12, 386, 90, 36 }, juce::Justification::centredLeft);
+        print (g, "BYPASS", rounded (8.0f), gold, { 186, 362, 52, 10 });
+    };
+    return d;
+}
+
+//==============================================================================
+/** Electro-Harmonix Deluxe Memory Man (big box), from the user's photo (2026-12-13): brushed
+    aluminium, a black triangle with the logo, red DELUXE, printed knob scales. */
+static PanelDesign memoryMan()
+{
+    static const juce::Colour red (0xffcf2a22), ink (0xff26272a), silver (0xffdedfdc);
+    PanelDesign d;
+    d.width = 400;
+    d.height = 330;
+    // Level, Blend, Feedback, Delay, Depth (printed "Chorus-Vibrato"), Chorus/Vibrato switch on the top edge
+    d.at = { { 260, 76 }, { 352, 76 }, { 352, 166 }, { 352, 254 }, { 264, 256 }, { 340, 10 } };
+    d.bypassAt = { 72, 258 };
+    d.ledAt = Pt (74, 46);
+    d.ledCaption = false;
+    d.screws = false;
+    d.knobStyle = PanelDesign::KnobStyle::ehx;
+    d.knobDiameter = 52.0f;
+    d.switchStyle = PanelDesign::SwitchStyle::slideHorizontal;
+    d.printKnobLabels = false;
+    d.printSwitchLabels = false;
+    d.labelColour = ink;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        // brushed aluminium: fine horizontal grain
+        juce::Random rng (1978);
+        for (float y = body.getY(); y < body.getBottom(); y += 1.0f)
+        {
+            g.setColour ((rng.nextBool() ? juce::Colours::white : juce::Colours::black).withAlpha (0.02f + 0.04f * rng.nextFloat()));
+            g.drawHorizontalLine ((int) y, body.getX(), body.getRight());
+        }
+
+        // the black panel: a triangle running down from the top left, squared off at the bottom
+        juce::Path black;
+        black.startNewSubPath (10, 22);
+        black.lineTo (306, 236);
+        black.lineTo (306, 314);
+        black.lineTo (10, 314);
+        black.closeSubPath();
+        black = black.createPathWithRoundedCorners (5.0f);
+        g.setColour (juce::Colour (0xff141416));
+        g.fillPath (black);
+        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.strokePath (black, juce::PathStrokeType (0.8f));
+
+        // printed scales: an arc with tick marks round each knob
+        auto scale = [&] (Pt c, juce::Colour arc, juce::Colour ticks, int n)
+        {
+            const float r = 31.0f;
+            juce::Path p;
+            p.addCentredArc (c.x, c.y, r, r, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
+            g.setColour (arc);
+            g.strokePath (p, juce::PathStrokeType (1.1f));
+            g.setColour (ticks);
+            for (int i = 0; i < n; ++i)
+            {
+                const auto a = juce::degreesToRadians (-135.0f + 270.0f * (float) i / (float) (n - 1));
+                const Pt dir (std::sin (a), -std::cos (a));
+                g.drawLine (juce::Line<float> (c + dir * r, c + dir * (r + 5.0f)), 1.0f);
+            }
+        };
+        for (auto c : { Pt (260, 76), Pt (352, 76), Pt (352, 166), Pt (352, 254) })
+            scale (c, red, ink, 11);
+        scale ({ 264, 256 }, silver, silver, 11);
+
+        // control names
+        const auto label = font ("Helvetica Neue", 10.5f, false);
+        print (g, "Level", label, ink, { 225, 112, 70, 13 });
+        print (g, "Blend", label, ink, { 317, 112, 70, 13 });
+        print (g, "Feedback", label, ink, { 317, 202, 70, 13 });
+        print (g, "Delay", label, ink, { 317, 290, 70, 13 });
+        print (g, "Chorus-Vibrato", font ("Helvetica Neue", 10.5f), juce::Colours::white, { 214, 292, 100, 13 });
+
+        // the overload LED (unlit: the plugin has no level meters on its pedals)
+        const Rect ol (251, 131, 10, 10);
+        g.setColour (juce::Colour (0xff4a1410));
+        g.fillEllipse (ol);
+        g.setColour (juce::Colours::white.withAlpha (0.25f));
+        g.fillEllipse (ol.reduced (3.0f).translated (-1.0f, -1.5f));
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawEllipse (ol, 1.0f);
+        print (g, "OverLoad", font ("Helvetica Neue", 9.5f, false), ink, { 226, 143, 60, 12 });
+
+        // top edge: power switch, jacks, and their legends
+        auto jack = [&] (float x)
+        {
+            const Pt c (x, 9);
+            juce::Path nut;
+            nut.addPolygon (c, 6, 8.5f, 0.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe4e5e7), c.x, c.y - 8, juce::Colour (0xff6c6e72), c.x, c.y + 8, false));
+            g.fillPath (nut);
+            g.setColour (juce::Colour (0xff121213));
+            g.fillEllipse (c.x - 5.0f, c.y - 5.0f, 10.0f, 10.0f);
+        };
+        for (auto x : { 147.0f, 216.0f, 281.0f })
+            jack (x);
+        g.setColour (juce::Colour (0xff1a1a1c)); // the power slide switch, top left
+        g.fillRoundedRectangle (62, 5, 18, 9, 1.5f);
+        g.setColour (juce::Colour (0xff3a3a3e));
+        g.fillRoundedRectangle (64, 6, 7, 7, 1.0f);
+        const auto small = font ("Helvetica Neue", 9.5f, false);
+        print (g, "Power", small, red, { 49, 24, 50, 12 });
+        print (g, "Echo Out", small, ink, { 117, 24, 60, 12 });
+        print (g, "Direct Out", small, ink, { 186, 24, 60, 12 });
+        print (g, "Input", small, ink, { 251, 24, 60, 12 });
+        print (g, "Chorus-", small, ink, { 300, 24, 40, 12 }, juce::Justification::centredRight);
+        print (g, "Vibrato", small, red, { 340, 24, 44, 12 }, juce::Justification::centredLeft);
+
+        // "Echo/Chorus/Vibrato" along the edge of the triangle
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            g.addTransform (juce::AffineTransform::rotation (std::atan2 (214.0f, 296.0f), 163.0f, 96.0f));
+            g.setFont (juce::Font (juce::FontOptions ("Helvetica Neue", 15.0f, juce::Font::bold | juce::Font::italic)));
+            g.setColour (red);
+            g.drawText ("Echo/Chorus/Vibrato", Rect (73, 87, 180, 18), juce::Justification::centred);
+        }
+
+        // DELUXE: red block letters outlined in white
+        {
+            const auto f = font ("Arial Black", 27.0f);
+            auto p = textPath ("DELUXE", f, 0.0f, 0.0f);
+            const auto bounds = p.getBounds();
+            p.applyTransform (juce::AffineTransform::scale (118.0f / bounds.getWidth(), 1.35f)
+                                  .translated (22.0f - bounds.getX() * 118.0f / bounds.getWidth(), 163.0f));
+            g.setColour (juce::Colours::white);
+            g.strokePath (p, juce::PathStrokeType (3.0f, juce::PathStrokeType::mitered));
+            g.setColour (red);
+            g.fillPath (p);
+        }
+
+        // MEMORY MAN: wide outlined letters, cut through by a thin line like the original's lettering
+        auto bigWord = [&] (const juce::String& word, Rect box)
+        {
+            auto p = textPath (word, font ("Futura", 50.0f, false), 0.0f, 0.0f);
+            const auto b = p.getBounds();
+            p.applyTransform (juce::AffineTransform::fromTargetPoints (b.getTopLeft(), box.getTopLeft(),
+                                                                       b.getTopRight(), box.getTopRight(),
+                                                                       b.getBottomLeft(), box.getBottomLeft()));
+            g.setColour (juce::Colour (0xffe6e6e2));
+            g.fillPath (p);
+            g.setColour (juce::Colour (0xff141416));
+            g.fillRect (box.getX(), box.getY() + box.getHeight() * 0.56f, box.getWidth(), 1.6f);
+            g.strokePath (p, juce::PathStrokeType (0.8f));
+        };
+        bigWord ("MEMORY", { 18, 180, 228, 38 });
+        bigWord ("MAN", { 98, 224, 120, 38 });
+
+        // maker's mark
+        print (g, "electro-harmonix", font ("American Typewriter", 17.0f), juce::Colour (0xffcfcfcb), { 16, 290, 164, 20 }, juce::Justification::centredLeft);
+        print (g, "MADE IN U.S.A.", font ("Helvetica Neue", 7.5f), juce::Colour (0xffcfcfcb), { 180, 296, 50, 10 }, juce::Justification::centredLeft);
+    };
+    return d;
+}
+
+/** JHS Muffuletta: matte black box, four yellow knobs, the mode icons round the selector and a
+    steaming muffuletta sandwich (traced from the product photo, scaled to 236 x 436). */
+PanelDesign muffuletta()
+{
+    static const juce::Colour ink (0xfff2c400);
+    PanelDesign d;
+    d.width = 236;
+    d.height = 436;
+    d.at = { { 63, 78 }, { 63, 166 }, { 172, 78 }, { 172, 166 } }; // volume, tone, sustain, mode
+    d.bypassAt = { 118, 390 };
+    d.ledAt = Pt (176, 384);
+    d.ledAmber = true;
+    d.ledCaption = false;
+    d.screws = false;
+    d.jacks = 1;
+    d.knobStyle = PanelDesign::KnobStyle::jhs;
+    d.knobDiameter = 64.0f;
+    d.rotaryAsKnob = true;
+    d.rotaryFirstDeg = 90.0f; // 3 o'clock, then clockwise round to 9 o'clock
+    d.rotaryStepDeg = 36.0f;
+    d.printKnobLabels = false;
+    d.printSwitchLabels = false;
+    d.labelColour = ink;
+
+    // the six mode icons, in the rotary's order; s = size (about the icon's half-width)
+    static const auto icon = [] (juce::Graphics& g, int which, Pt c, float s, float stroke)
+    {
+        g.setColour (ink);
+        juce::Path p;
+        switch (which)
+        {
+            case 0: // JHS
+                print (g, "JHS", font ("DIN Condensed", s * 1.7f), ink, { c.x - s * 1.4f, c.y - s, s * 2.8f, s * 2.0f });
+                return;
+            case 1: // ram's head: a curled horn and a little face
+            {
+                for (int i = 0; i <= 40; ++i)
+                {
+                    const auto t = (float) i / 40.0f, a = t * 3.4f * juce::MathConstants<float>::pi;
+                    const Pt q (c.x - s * 0.3f + s * 0.75f * (1.0f - t) * std::cos (a), c.y + s * 0.75f * (1.0f - t) * std::sin (a));
+                    i == 0 ? p.startNewSubPath (q) : p.lineTo (q);
+                }
+                p.startNewSubPath (c.x + s * 0.35f, c.y - s * 0.35f);
+                p.quadraticTo (c.x + s * 1.2f, c.y - s * 0.1f, c.x + s * 0.9f, c.y + s * 0.6f);
+                p.quadraticTo (c.x + s * 0.5f, c.y + s * 0.9f, c.x + s * 0.2f, c.y + s * 0.5f);
+                p.startNewSubPath (c.x + s * 1.0f, c.y + s * 0.15f);
+                p.quadraticTo (c.x + s * 1.5f, c.y - s * 0.4f, c.x + s * 1.3f, c.y + s * 0.5f);
+                g.strokePath (p, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.fillEllipse (c.x + s * 0.55f, c.y + s * 0.05f, s * 0.22f, s * 0.22f);
+                return;
+            }
+            case 2: // triangle
+                p.addTriangle (c.x, c.y - s * 0.85f, c.x + s * 0.95f, c.y + s * 0.75f, c.x - s * 0.95f, c.y + s * 0.75f);
+                g.strokePath (p, juce::PathStrokeType (stroke * 1.2f, juce::PathStrokeType::mitered));
+                return;
+            case 3: // pi
+                print (g, juce::String::fromUTF8 ("\xcf\x80"), font ("Georgia", s * 2.4f), ink, { c.x - s * 1.3f, c.y - s * 1.4f, s * 2.6f, s * 2.6f });
+                return;
+            case 4: // star
+                p.addStar (c, 5, s * 0.42f, s, 0.0f);
+                g.fillPath (p);
+                return;
+            case 5: // Civil War cannon: barrel aimed up-right over a spoked wheel
+            {
+                juce::Path barrel;
+                barrel.addQuadrilateral (c.x - s * 1.3f, c.y + s * 0.15f, c.x - s * 1.3f, c.y + s * 0.65f,
+                                         c.x + s * 1.2f, c.y - s * 0.15f, c.x + s * 1.2f, c.y - s * 0.55f);
+                g.fillPath (barrel);
+                g.fillEllipse (c.x + s * 1.1f, c.y - s * 0.6f, s * 0.35f, s * 0.5f);
+                const Pt w (c.x - s * 0.35f, c.y + s * 0.55f);
+                g.drawEllipse (w.x - s * 0.5f, w.y - s * 0.5f, s, s, stroke);
+                for (int i = 0; i < 4; ++i)
+                {
+                    const auto a = (float) i * juce::MathConstants<float>::pi / 4.0f;
+                    g.drawLine (w.x - s * 0.5f * std::cos (a), w.y - s * 0.5f * std::sin (a), w.x + s * 0.5f * std::cos (a), w.y + s * 0.5f * std::sin (a), stroke * 0.7f);
+                }
+                return;
+            }
+            default: return;
+        }
+    };
+
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        // matte powder coat: a faint fixed speckle
+        juce::Random rng (2015);
+        for (int i = 0; i < 1400; ++i)
+        {
+            g.setColour ((i % 2 == 0 ? juce::Colours::white : juce::Colours::black).withAlpha (0.05f));
+            g.fillRect (body.getX() + rng.nextFloat() * body.getWidth(), body.getY() + rng.nextFloat() * body.getHeight(), 1.0f, 1.0f);
+        }
+
+        const auto labels = font ("DIN Condensed", 14.0f);
+        print (g, "VOLUME", labels, ink, { 23, 112, 80, 16 });
+        print (g, "SUSTAIN", labels, ink, { 132, 112, 80, 16 });
+        print (g, "TONE", labels, ink, { 23, 200, 80, 16 });
+
+        // mode icons round the selector, 36 degrees apart from 3 o'clock
+        const Pt mode (172, 166);
+        for (int i = 0; i < 6; ++i)
+        {
+            const auto a = juce::degreesToRadians (90.0f + 36.0f * (float) i);
+            const auto rr = i == 0 ? 48.0f : 45.0f;
+            icon (g, i, mode + Pt (std::sin (a), -std::cos (a)) * rr, i == 0 ? 6.5f : 6.0f, 1.4f);
+        }
+
+        // steam
+        const auto wobbly = juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        g.setColour (ink);
+        for (auto [x, top, h] : { std::tuple { 101.0f, 238.0f, 30.0f }, std::tuple { 117.0f, 228.0f, 38.0f }, std::tuple { 133.0f, 240.0f, 20.0f } })
+        {
+            juce::Path s;
+            s.startNewSubPath (x, top + h);
+            s.cubicTo (x - 7.0f, top + h * 0.7f, x + 7.0f, top + h * 0.35f, x, top);
+            g.strokePath (s, wobbly);
+        }
+
+        // the sandwich: domed top bun with crust marks, the six icons as the filling, wavy layers, bottom bun
+        const auto line = juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        juce::Path bun;
+        bun.startNewSubPath (63, 302);
+        bun.cubicTo (66, 282, 172, 278, 178, 300);
+        bun.cubicTo (150, 303, 92, 305, 63, 302);
+        g.strokePath (bun, line);
+        for (float x = 74.0f; x < 166.0f; x += 7.5f)
+        {
+            // slanted crust marks just under the dome's edge
+            auto domeAt = [] (float xx) { return 285.5f + 0.0055f * (xx - 120.0f) * (xx - 120.0f); };
+            g.drawLine (x, domeAt (x) + 9.0f, x + 5.0f, domeAt (x + 5.0f) + 3.0f, 1.3f);
+        }
+        const int order[] { 3, 4, 1, 5, 0, 2 }; // as drawn in the photo: pi, star, ram, cannon, JHS, triangle
+        for (int i = 0; i < 6; ++i)
+            icon (g, order[i], { 74.0f + 19.0f * (float) i, 309.0f }, 4.2f, 1.1f);
+        for (float y : { 316.0f, 320.0f })
+        {
+            juce::Path wave;
+            wave.startNewSubPath (64, y);
+            for (float x = 64.0f; x <= 176.0f; x += 4.0f)
+                wave.lineTo (x, y + 1.6f * std::sin (x * 0.55f + y));
+            g.strokePath (wave, juce::PathStrokeType (1.2f));
+        }
+        juce::Path bottom;
+        bottom.startNewSubPath (62, 318);
+        bottom.cubicTo (66, 334, 172, 334, 178, 318);
+        g.strokePath (bottom, line);
+    };
+    return d;
+}
+
+#include "EHXModulationPanels.inc"
 
 const PanelDesign* findPanelDesign (const juce::String& pedalId)
 {
@@ -801,6 +1560,16 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "bixonicexpandora", expandora() },
         { "devievershoegazer", shoegazer() },
         { "ibanezde7", ibanezDE7() },
+        { "zvexfuzzfactory", fuzzFactory() },
+        { "zvexfuzzfactory7", fuzzFactory7() },
+        { "bossod3", bossOD3() },
+        { "tkogoxforddrive", oxfordDrive() },
+        { "ehxdeluxememoryman", memoryMan() },
+        { "ehxsmallstone", smallStone() },
+        { "ehxsmallclone", smallClone() },
+        { "ehxbadstone", badStone() },
+        { "ehxechoflanger", echoflanger() },
+        { "jhsmuffuletta", muffuletta() },
     };
     const auto it = designs.find (pedalId);
     return it != designs.end() ? &it->second : nullptr;

@@ -8,6 +8,88 @@ namespace
 {
 constexpr int addTileWidth = 110;
 constexpr int addTileHeight = 300;
+
+// ---- "Add Pedal" menu folders -------------------------------------------------
+
+/** Effect-type folders, in the order they appear in the menu. */
+const juce::StringArray& effectTypeOrder()
+{
+    static const juce::StringArray order { "Boost & Utility", "Overdrive", "Distortion", "Fuzz",
+                                           "Filter", "Modulation", "Delay", "Other" };
+    return order;
+}
+
+/** Which effect-type folder a pedal goes in. New pedals: add a line here (unlisted ones land in "Other"). */
+juce::String effectTypeFor (const juce::String& id)
+{
+    static const std::map<juce::String, juce::String> types {
+        { "cleanboost", "Boost & Utility" },
+        { "testdrive", "Boost & Utility" },
+
+        { "hktubefactor", "Overdrive" },
+        { "marshallbluesbreaker", "Overdrive" },
+        { "bossod3", "Overdrive" },
+        { "tkogoxforddrive", "Overdrive" },
+        { "lovetonebrownsource", "Overdrive" },
+
+        { "tech21xxl", "Distortion" },
+        { "marshallguvnor", "Distortion" },
+        { "bixonicexpandora", "Distortion" },
+
+        { "lovetonebigcheese", "Fuzz" },
+        { "rogermayeraxisfuzz", "Fuzz" },
+        { "rogermayeroctavia", "Fuzz" },
+        { "solasoundmk4hybrid", "Fuzz" },
+        { "devievershoegazer", "Fuzz" },
+        { "zvexfuzzfactory", "Fuzz" },
+        { "zvexfuzzfactory7", "Fuzz" },
+        { "jhsmuffuletta", "Fuzz" },
+
+        { "lovetonemeatball", "Filter" },
+
+        { "lovetonedoppelganger", "Modulation" },
+        { "lovetonewobulator", "Modulation" },
+        { "lovetoneringstinger", "Modulation" },
+        { "lovetoneflange", "Modulation" },
+        { "ehxsmallstone", "Modulation" },
+        { "ehxbadstone", "Modulation" },
+        { "ehxsmallclone", "Modulation" },
+        { "ehxechoflanger", "Modulation" },
+
+        { "ibanezde7", "Delay" },
+        { "ehxdeluxememoryman", "Delay" },
+    };
+    const auto it = types.find (id);
+    return it != types.end() ? it->second : juce::String ("Other");
+}
+
+/** The built-in pedals' "maker" text isn't a real brand: they share one folder, listed last. */
+juce::String makerFolderFor (const PedalInfo& info)
+{
+    return (info.maker == "Utility" || info.maker == "Placeholder") ? juce::String ("Utility") : info.maker;
+}
+
+/** Remembered across sessions and projects (not saved in presets). */
+juce::PropertiesFile& uiSettings()
+{
+    static juce::PropertiesFile file ([]
+    {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "Pedal Emulator";
+        o.filenameSuffix = ".settings";
+        o.osxLibrarySubFolder = "Application Support";
+        o.folderName = "Pedal Emulator";
+        return o;
+    }());
+    return file;
+}
+
+bool sortAddMenuByType() { return uiSettings().getBoolValue ("addMenuByType", false); }
+void setSortAddMenuByType (bool byType)
+{
+    uiSettings().setValue ("addMenuByType", byType);
+    uiSettings().saveIfNeeded();
+}
 } // namespace
 
 //==============================================================================
@@ -174,17 +256,66 @@ void BoardComponent::endDrag (PedalComponent& pedal, const juce::MouseEvent&)
 
 void BoardComponent::showAddMenu()
 {
-    juce::PopupMenu menu;
+    // Pedals go into submenus by manufacturer or by effect type; menu ids are type index + 1.
+    constexpr int sortByMakerId = 100000, sortByTypeId = 100001;
+    const bool byType = sortAddMenuByType();
     const auto& types = getPedalTypes();
-    for (int i = 0; i < (int) types.size(); ++i)
-        menu.addItem (i + 1, types[(size_t) i].info.name + "   (" + types[(size_t) i].info.maker + ")");
+
+    juce::StringArray folders;
+    if (byType)
+    {
+        for (const auto& t : effectTypeOrder())
+            folders.add (t);
+    }
+    else
+    {
+        for (const auto& t : types)
+            folders.addIfNotAlreadyThere (makerFolderFor (t.info));
+        folders.sortNatural();
+        folders.move (folders.indexOf ("Utility"), -1); // built-ins last
+    }
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Sort by");
+    menu.addItem (sortByMakerId, "Manufacturer", true, ! byType);
+    menu.addItem (sortByTypeId, "Effect Type", true, byType);
+    menu.addSeparator();
+
+    for (const auto& folder : folders)
+    {
+        std::vector<int> members;
+        for (int i = 0; i < (int) types.size(); ++i)
+            if ((byType ? effectTypeFor (types[(size_t) i].info.id) : makerFolderFor (types[(size_t) i].info)) == folder)
+                members.push_back (i);
+        if (members.empty())
+            continue;
+
+        std::sort (members.begin(), members.end(), [&types] (int a, int b)
+                   { return types[(size_t) a].info.name.compareNatural (types[(size_t) b].info.name) < 0; });
+
+        juce::PopupMenu sub;
+        for (const auto i : members)
+        {
+            const auto& info = types[(size_t) i].info;
+            sub.addItem (i + 1, byType ? info.name + "   (" + info.maker + ")" : info.name);
+        }
+        menu.addSubMenu (folder, sub);
+    }
 
     juce::Component::SafePointer<BoardComponent> safeThis (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addTile),
                         [safeThis] (int result)
                         {
-                            if (safeThis != nullptr && result > 0)
-                                safeThis->processor.addPedal (result - 1);
+                            if (safeThis == nullptr || result <= 0)
+                                return;
+                            if (result == sortByMakerId || result == sortByTypeId)
+                            {
+                                // switch the sort and show the menu again, re-sorted
+                                setSortAddMenuByType (result == sortByTypeId);
+                                safeThis->showAddMenu();
+                                return;
+                            }
+                            safeThis->processor.addPedal (result - 1);
                         });
 }
 

@@ -9,7 +9,11 @@
 #include "Pedals/RogerMayer.h"
 #include "Pedals/SolaSoundToneBender.h"
 #include "Pedals/DeviEverShoegazer.h"
+#include "Pedals/ZvexFuzzFactory.h"
+#include "Pedals/BossOD3.h"
 #include "Pedals/IbanezDE7.h"
+#include "Pedals/JHSMuffuletta.h"
+#include "Pedals/OxfordDrive.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -424,7 +428,8 @@ static void classicPedalTests()
 {
     std::cout << "Roger Mayer, Sola Sound, Marshall, Bixonic\n";
     const juce::StringArray ids { "rogermayeraxisfuzz", "rogermayeroctavia", "solasoundmk4hybrid",
-                                  "marshallguvnor", "marshallbluesbreaker", "bixonicexpandora", "devievershoegazer", "ibanezde7" };
+                                  "marshallguvnor", "marshallbluesbreaker", "bixonicexpandora", "devievershoegazer", "ibanezde7",
+                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive" };
     const auto dryPluck = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 2.0, [] (int i) { return pluck (i); });
     const auto dryRms = rmsOf (dryPluck, 0, 0, dryPluck.getNumSamples());
 
@@ -480,6 +485,10 @@ static void classicPedalTests()
         show ("Octavia", oct.model (0).operatingPoint());
         pe::DeviEverShoegazer sg; sg.prepare (48000.0, 512, 2);
         show ("Shoe Gazer", sg.model (0).operatingPoint());
+        pe::ZvexFuzzFactory ff; ff.prepare (48000.0, 512, 2);
+        show ("Fuzz Factory", ff.model (0).operatingPoint());
+        pe::BossOD3 od3; od3.prepare (48000.0, 512, 2);
+        show ("OD-3", od3.model (0).operatingPoint());
         pe::SolaSoundToneBender tb; tb.prepare (48000.0, 512, 2);
         const auto op = tb.model (0).operatingPoint();
         show ("Tone Bender", op);
@@ -992,8 +1001,596 @@ static void classicPedalTests()
     }
 }
 
+static void fuzzFactoryTests()
+{
+    std::cout << "ZVEX Fuzz Factory\n";
+    using K = pe::zv::FuzzFactoryModel<true>::Knob;
+    const juce::String ff = "zvexfuzzfactory", ff7 = "zvexfuzzfactory7";
+    auto idleDb = [] (const juce::String& id, const pe::KnobValues& k)
+    {
+        const auto o = runPedal (id, k, 1.0, [] (int i) { return i < 2400 ? 0.3f * (float) std::sin (0.05 * i) : 0.0f; });
+        return juce::Decibels::gainToDecibels (rmsOf (o, 0, 24000, o.getNumSamples()), -200.0f);
+    };
+
+    // Gate: turning it right squelches what follows the note
+    {
+        auto k = defaultsFor (ff);
+        k[K::gate] = 0.0f; const auto open = sineGainDb (ff, k, 440.0, 0.003f);
+        k[K::gate] = 1.0f; const auto shut = sineGainDb (ff, k, 440.0, 0.003f);
+        check (open - shut > 10.0f, "Fuzz Factory: Gate right squelches quiet signals (" + juce::String (open, 1) + " -> " + juce::String (shut, 1) + " dB)");
+    }
+    // Drive adds gain, and means nothing with Comp fully right
+    {
+        auto k = defaultsFor (ff);
+        k[K::comp] = 0.0f;
+        k[K::drive] = 0.0f; const auto lo = sineGainDb (ff, k, 440.0, 0.002f);
+        k[K::drive] = 1.0f; const auto hi = sineGainDb (ff, k, 440.0, 0.002f);
+        check (hi - lo > 6.0f, "Fuzz Factory: more Drive = more gain (" + juce::String (lo, 1) + " -> " + juce::String (hi, 1) + " dB)");
+        k[K::comp] = 1.0f;
+        k[K::drive] = 0.0f; const auto a = sineGainDb (ff, k, 440.0, 0.002f);
+        k[K::drive] = 1.0f; const auto b = sineGainDb (ff, k, 440.0, 0.002f);
+        check (std::abs (a - b) < 0.5f, "Fuzz Factory: Drive does nothing with Comp fully right (" + juce::String (a, 1) + " vs " + juce::String (b, 1) + " dB)");
+    }
+    // Low Stab is soft and squishy: quieter, less gain
+    {
+        auto k = defaultsFor (ff);
+        const auto full = sineGainDb (ff, k, 440.0, 0.002f);
+        k[K::stab] = 0.2f;
+        const auto low = sineGainDb (ff, k, 440.0, 0.002f);
+        check (full - low > 3.0f, "Fuzz Factory: low Stab starves the circuit (" + juce::String (full, 1) + " -> " + juce::String (low, 1) + " dB)");
+    }
+    // FF7 at Subs 5 with the tone off is the Fuzz Factory
+    {
+        const auto a = runPedal (ff, defaultsFor (ff), 1.0, [] (int i) { return pluck (i); });
+        const auto b = runPedal (ff7, defaultsFor (ff7), 1.0, [] (int i) { return pluck (i); });
+        double diff = 0.0;
+        for (int i = 0; i < a.getNumSamples(); ++i)
+            diff = std::max (diff, (double) std::abs (a.getSample (0, i) - b.getSample (0, i)));
+        check (diff < 1e-4, "Fuzz Factory 7: Subs 5, tone off = the original Fuzz Factory (max diff " + juce::String (diff, 6) + ")");
+    }
+    // Subs: fatter to the left, thinner to the right
+    {
+        auto k = defaultsFor (ff7);
+        auto bass = [&] (int pos) { k[K::subs] = pe::rotaryValue (pos, 9); return sineGainDb (ff7, k, 30.0, 0.002f) - sineGainDb (ff7, k, 1000.0, 0.002f); };
+        juce::String line = "        Subs, 30 Hz re 1 kHz:";
+        std::array<float, 9> b {};
+        for (int pos = 0; pos < 9; ++pos) { b[(size_t) pos] = bass (pos); line << "  " << juce::String (b[(size_t) pos], 1); }
+        std::cout << line << "\n";
+        check (b[0] - b[8] > 12.0f && b[0] >= b[4] && b[4] >= b[8], "Fuzz Factory 7: Subs fatter to the left, thinner to the right");
+    }
+    // Tone: only with its footswitch on; turned down it rolls off the top
+    {
+        auto k = defaultsFor (ff7);
+        k[K::tone] = 0.0f;
+        const auto off = highShareDb (ff7, k, 0.1f, 3000.0);
+        k[K::toneOn] = 1.0f;
+        const auto dark = highShareDb (ff7, k, 0.1f, 3000.0);
+        k[K::tone] = 1.0f;
+        const auto open = highShareDb (ff7, k, 0.1f, 3000.0);
+        check (off - dark > 10.0f && open - dark > 6.0f, "Fuzz Factory 7: Tone rolls off highs when switched on (energy above 3 kHz: off "
+               + juce::String (off, 1) + ", tone 0 " + juce::String (dark, 1) + ", tone 10 " + juce::String (open, 1) + " dB)");
+    }
+    // Squeals: map which settings keep sounding with no input
+    {
+        int squeals = 0, total = 0;
+        for (float stab : { 0.2f, 0.5f, 1.0f })
+        {
+            juce::String line = "        idle dBFS, Stab " + juce::String (stab, 1) + " (rows Comp 0/.5/1, cols Gate 0/.5/1, Drive 1):";
+            for (float comp : { 0.0f, 0.5f, 1.0f })
+            {
+                line << " |";
+                for (float gate : { 0.0f, 0.5f, 1.0f })
+                {
+                    auto k = defaultsFor (ff);
+                    k[K::stab] = stab; k[K::comp] = comp; k[K::gate] = gate;
+                    const auto db = idleDb (ff, k);
+                    line << " " << juce::String (db, 0);
+                    ++total;
+                    squeals += db > -40.0f;
+                }
+            }
+            std::cout << line << "\n";
+        }
+        check (squeals > 0 && squeals < total, "Fuzz Factory: some settings squeal on their own, others are quiet (" + juce::String (squeals) + " of " + juce::String (total) + ")");
+    }
+}
+
+static void muffulettaTests()
+{
+    std::cout << "JHS Muffuletta\n";
+    using K = pe::muff::Model::Knob;
+    const juce::String id = "jhsmuffuletta";
+    const auto& names = pe::muff::modeNames();
+    auto inMode = [&] (int m) { auto k = defaultsFor (id); k[K::mode] = pe::rotaryValue (m, pe::muff::numModes); return k; };
+
+    // bias: every transistor sits in its active region, the op-amp references where the dividers put them
+    {
+        pe::JHSMuffuletta p; p.prepare (48000.0, 512, 2);
+        for (int m = 0; m < pe::muff::numModes; ++m)
+        {
+            const auto op = p.model (0).operatingPoint (m);
+            juce::String line = "        " + names[(size_t) m] + " bias:";
+            bool ok = true;
+            for (auto& [n, v] : op)
+            {
+                line << "  " << n << " " << juce::String (v, 2);
+                if (n.endsWith (" C") || n.startsWith ("IC")) ok &= v > 2.0 && v < 8.0;
+            }
+            std::cout << line << "\n";
+            check (ok, "Muffuletta " + names[(size_t) m] + ": collectors / op-amp outputs biased between 2 and 8 V");
+        }
+        const auto op = p.model (0).operatingPoint (pe::muff::opAmp);
+        check (std::abs (op[0].second - 4.5) < 0.1 && std::abs (op[1].second - 4.95) < 0.1, "Muffuletta Op-Amp: references at 4.5 V and 4.95 V");
+    }
+
+    const auto dryPluck = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 2.0, [] (int i) { return pluck (i); });
+    const auto dryRms = rmsOf (dryPluck, 0, 0, dryPluck.getNumSamples());
+    std::vector<juce::AudioBuffer<float>> plucks;
+    for (int m = 0; m < pe::muff::numModes; ++m)
+    {
+        const auto& nm = names[(size_t) m];
+        auto k = inMode (m);
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        const auto o = runPedal (id, k, 2.0, [] (int i) { return pluck (i); });
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+        plucks.push_back (o);
+        const auto db = juce::Decibels::gainToDecibels (rmsOf (o, 0, 4800, o.getNumSamples()) / dryRms);
+        check (allFiniteIn (o) && db > -10.0f && db < 10.0f, "Muffuletta " + nm + ": default level " + juce::String (db, 1) + " dB re dry");
+        check (ms < 800.0, "Muffuletta " + nm + ": CPU, 2 s stereo took " + juce::String (ms, 0) + " ms");
+
+        // Sustain adds gain (small signal)
+        auto kk = k;
+        kk[K::sustain] = 0.2f; const auto lo = sineGainDb (id, kk, 440.0, 0.0002f);
+        kk[K::sustain] = 1.0f; const auto hi = sineGainDb (id, kk, 440.0, 0.0002f);
+        check (hi - lo > 6.0f, "Muffuletta " + nm + ": more Sustain = more gain (" + juce::String (lo, 1) + " -> " + juce::String (hi, 1) + " dB)");
+
+        // Tone: right is brighter
+        kk = k;
+        kk[K::tone] = 0.0f; const auto dark = highShareDb (id, kk, 0.1f, 3000.0);
+        kk[K::tone] = 1.0f; const auto bright = highShareDb (id, kk, 0.1f, 3000.0);
+        check (bright - dark > 6.0f, "Muffuletta " + nm + ": Tone right is brighter (energy above 3 kHz " + juce::String (dark, 1) + " -> " + juce::String (bright, 1) + " dB)");
+
+        // small-signal response at noon tone, for the listening notes
+        kk = k; kk[K::sustain] = 0.5f;
+        juce::String line = "        " + nm + " response at noon (dB re 1 kHz):";
+        const auto ref = sineGainDb (id, kk, 1000.0, 0.0005f);
+        for (double hz : { 100.0, 250.0, 500.0, 2000.0, 4000.0 })
+            line << "  " << juce::String ((int) hz) << " Hz " << juce::String (sineGainDb (id, kk, hz, 0.0005f) - ref, 1);
+        std::cout << line << "\n";
+
+        const auto silent = runPedal (id, k, 0.5, [] (int) { return 0.0f; });
+        const auto idle = rmsOf (silent, 0, 0, silent.getNumSamples());
+        {
+            // zero crossings in the last 0.25 s: a steady tone means the circuit oscillates
+            int zc = 0;
+            for (int i = 12001; i < silent.getNumSamples(); ++i)
+                zc += (silent.getSample (0, i - 1) < 0.0f) != (silent.getSample (0, i) < 0.0f);
+            check (idle < 1e-3f, "Muffuletta " + nm + ": quiet with no input (" + juce::String (juce::Decibels::gainToDecibels (idle, -200.0f), 1)
+                                   + " dBFS, ~" + juce::String (zc * 2) + " Hz)");
+        }
+    }
+    // the modes are different circuits
+    {
+        double minDiff = 1e9;
+        for (size_t a = 0; a < plucks.size(); ++a)
+            for (size_t b = a + 1; b < plucks.size(); ++b)
+            {
+                double d = 0.0, e = 0.0;
+                for (int i = 4800; i < plucks[a].getNumSamples(); ++i)
+                {
+                    const auto x = plucks[a].getSample (0, i), y = plucks[b].getSample (0, i);
+                    d += (x - y) * (x - y); e += x * x + y * y;
+                }
+                // Russian (V8) and Civil War (V7) are the same circuit bar 470p vs 500p caps (Kit Rae's traces)
+                if (! (a == pe::muff::russian && b == pe::muff::civilWar))
+                    minDiff = std::min (minDiff, d / e);
+                else
+                    std::cout << "        Russian vs Civil War relative difference " << juce::String (d / e, 4) << "\n";
+            }
+        check (minDiff > 0.01, "Muffuletta: the modes sound different (Russian/Civil War aside; smallest relative difference " + juce::String (minDiff, 3) + ")");
+    }
+    // turning the mode rotary while playing stays clean
+    {
+        auto pedal = pe::getPedalTypes()[(size_t) pe::findPedalType (id)].create();
+        pedal->prepare (48000.0, 512, 2);
+        juce::AudioBuffer<float> buf (2, 512);
+        bool ok = true;
+        for (int blk = 0; blk < 600; ++blk)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                const auto v = 0.4f * (float) std::sin (0.05 * (blk * 512 + i));
+                buf.setSample (0, i, v); buf.setSample (1, i, v);
+            }
+            const auto k = inMode ((blk / 25) % pe::muff::numModes);
+            pedal->process (juce::dsp::AudioBlock<float> (buf), k);
+            ok &= allFiniteIn (buf);
+        }
+        check (ok, "Muffuletta: switching modes while playing stays finite");
+    }
+}
+
+static void od3Tests()
+{
+    std::cout << "Boss OD-3\n";
+    using K = pe::od3::Model::Knob;
+    const juce::String id = "bossod3";
+    // Drive: about 16 dB to 43 dB of gain in the first stage (small signal, before the diodes)
+    {
+        auto k = defaultsFor (id);
+        k[K::drive] = 0.0f; const auto lo = sineGainDb (id, k, 1000.0, 0.0005f);
+        k[K::drive] = 1.0f; const auto hi = sineGainDb (id, k, 1000.0, 0.0005f);
+        check (hi - lo > 15.0f, "OD-3: Drive adds gain (" + juce::String (lo, 1) + " -> " + juce::String (hi, 1) + " dB at 1 kHz, small signal)");
+    }
+    // It overdrives: a loud note is compressed far more than a quiet one
+    {
+        auto k = defaultsFor (id);
+        const auto quiet = sineGainDb (id, k, 440.0, 0.002f), loud = sineGainDb (id, k, 440.0, 0.3f);
+        check (quiet - loud > 12.0f, "OD-3: clips (gain " + juce::String (quiet, 1) + " dB quiet, " + juce::String (loud, 1) + " dB loud)");
+    }
+    // Tone: up is brighter
+    {
+        auto k = defaultsFor (id);
+        k[K::tone] = 0.0f; const auto dark = highShareDb (id, k, 0.1f, 3000.0);
+        k[K::tone] = 1.0f; const auto bright = highShareDb (id, k, 0.1f, 3000.0);
+        check (bright - dark > 6.0f, "OD-3: Tone up is brighter (energy above 3 kHz " + juce::String (dark, 1) + " -> " + juce::String (bright, 1) + " dB)");
+    }
+    // Level: silent at zero, louder turned up
+    {
+        auto k = defaultsFor (id);
+        k[K::level] = 0.0f; const auto off = sineGainDb (id, k, 440.0, 0.05f);
+        k[K::level] = 1.0f; const auto full = sineGainDb (id, k, 440.0, 0.05f);
+        check (off < -60.0f && full > 0.0f, "OD-3: Level 0 = silent, Level 10 = boost (" + juce::String (off, 1) + ", " + juce::String (full, 1) + " dB)");
+    }
+    // The clipping stages limit the level before IC1A: it never reaches its rails (where the solver's opAmp clamp would leak inside a feedback loop)
+    {
+        pe::od3::Model m; m.prepare (192000.0);
+        pe::KnobValues k {}; k[K::level] = 0.5f; k[K::tone] = 0.5f; k[K::drive] = 1.0f;
+        m.setControls (k); m.reset();
+        double lo = 1e9, hi = -1e9;
+        for (int i = 0; i < 192000; ++i)
+        {
+            m.process (0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 192000.0));
+            if (i > 96000) { lo = std::min (lo, m.ic1aOut()); hi = std::max (hi, m.ic1aOut()); }
+        }
+        check (lo > 0.9 && hi < pe::od3::Model::va - 0.9, "OD-3: IC1A stays inside its swing at full Drive (swings " + juce::String (lo, 2) + " to " + juce::String (hi, 2) + " V)");
+    }
+    // Frequency response at low drive, small signal
+    {
+        auto k = defaultsFor (id);
+        k[K::drive] = 0.0f;
+        juce::String line = "        response, Drive 0, Tone 5 (dB):";
+        for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 1600.0, 3000.0, 6000.0, 10000.0 })
+            line << "  " << juce::String (f, 0) << " " << juce::String (sineGainDb (id, k, f, 0.0005f), 1);
+        std::cout << line << "\n";
+    }
+    // the solver keeps up: no failed samples on a loud pluck at full drive
+    {
+        pe::BossOD3 p; p.prepare (48000.0, 512, 1);
+        auto k = defaultsFor (id); k[K::drive] = 1.0f;
+        juce::AudioBuffer<float> b (1, 48000);
+        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 4.0f * pluck (i));
+        juce::dsp::AudioBlock<float> blk (b);
+        for (size_t s = 0; s < (size_t) b.getNumSamples(); s += 512)
+            p.process (blk.getSubBlock (s, std::min ((size_t) 512, (size_t) b.getNumSamples() - s)), k);
+        const auto& c = p.model (0).circuit();
+        check (c.statFailures == 0, "OD-3: solver converges on a hot pluck at full Drive (" + juce::String (c.statFallbacks) + " fallbacks, "
+               + juce::String (c.statFailures) + " failures, " + juce::String ((double) c.statIterations / (double) std::max (1LL, c.statSolves), 2) + " iterations/sample)");
+    }
+}
+
+static void memoryManTests()
+{
+    std::cout << "EHX Deluxe Memory Man\n";
+    const juce::String id = "ehxdeluxememoryman";
+    auto click = [] (int i) { return i < 96 ? 0.4f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 500.0 * i / 48000.0) : 0.0f; };
+    // envelope peak (5 ms windows) after the dry click: { ms, rms }
+    auto echoAt = [&] (const pe::KnobValues& k, double seconds)
+    {
+        const auto o = runPedal (id, k, seconds, click);
+        int best = 0; float bestRms = 0.0f;
+        for (int w = 960; w + 240 < o.getNumSamples(); w += 120)
+        {
+            const auto r = rmsOf (o, 0, w, w + 240);
+            if (r > bestRms) { bestRms = r; best = w; }
+        }
+        return std::pair { (best + 120) / 48.0, bestRms };
+    };
+    for (auto [t, want] : { std::pair { 0.0f, 41.7 }, std::pair { 0.5f, 296.0 }, std::pair { 1.0f, 550.0 } })
+    {
+        auto k = defaultsFor (id);
+        k[3] = t; k[2] = 0.0f; k[1] = 1.0f; k[4] = 0.0f;
+        const auto [ms, amp] = echoAt (k, want / 1000.0 + 0.3);
+        check (std::abs (ms - want) < 0.05 * want + 3.0, "Memory Man: Delay " + juce::String (t, 1) + " echo at " + juce::String (ms, 0) + " ms (want " + juce::String (want, 0) + ")");
+    }
+    {
+        // Blend fully dry: the preamp alone (Level at the default)
+        auto k = defaultsFor (id);
+        k[1] = 0.0f;
+        const auto o = runPedal (id, k, 1.0, click);
+        check (rmsOf (o, 0, 9600, 48000) < 1e-4f, "Memory Man: Blend at 0 has no repeats");
+        // and a 60 ms note's echo is about as loud as the dry note at Blend 1, Feedback 0
+        auto note = [] (int i) { return i < 2880 ? 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 300.0 * i / 48000.0) : 0.0f; };
+        k[1] = 1.0f; k[2] = 0.0f; k[4] = 0.0f; k[3] = 0.5f;
+        const auto e = runPedal (id, k, 0.5, note);
+        const auto wet = rmsOf (e, 0, 14208 + 960, 14208 + 2400); // 296 ms later
+        k[1] = 0.0f;
+        const auto d = runPedal (id, k, 0.1, note);
+        const auto dry = rmsOf (d, 0, 960, 2400);
+        const auto db = juce::Decibels::gainToDecibels (wet / dry);
+        check (std::abs (db) < 4.0f, "Memory Man: echo level re dry " + juce::String (db, 1) + " dB");
+    }
+    {
+        // wet response re dry (steady sines, Feedback 0)
+        for (float dl : { 0.0f, 1.0f })
+        {
+            juce::String line = "        wet re dry, Delay " + juce::String (dl, 0) + ":";
+            for (double hz : { 60.0, 120.0, 250.0, 1000.0, 2000.0, 2500.0, 3000.0, 3500.0, 4500.0 })
+            {
+                auto k = defaultsFor (id);
+                k[2] = 0.0f; k[3] = dl; k[4] = 0.0f;
+                k[1] = 1.0f; const auto w = sineGainDb (id, k, hz, 0.1f);
+                k[1] = 0.0f; const auto d = sineGainDb (id, k, hz, 0.1f);
+                line << " " << juce::String (hz, 0) << ":" << juce::String (w - d, 1);
+            }
+            std::cout << line << "\n";
+        }
+    }
+    {
+        // repeats grow with Feedback; full Feedback runs away on its own
+        auto run = [&] (float fb)
+        {
+            auto k = defaultsFor (id);
+            k[3] = 0.0f; k[2] = fb; k[1] = 1.0f; k[4] = 0.0f;
+            return runPedal (id, k, 6.0, click);
+        };
+        const auto oNone = run (0.0f), oSome = run (0.75f), oFull = run (1.0f);
+        const auto none = rmsOf (oNone, 0, 48000 * 5, 48000 * 6), full = rmsOf (oFull, 0, 48000 * 5, 48000 * 6);
+        const int period = 2002; // 41.7 ms
+        const auto e1 = rmsOf (oSome, 0, period - 240, period + 240), e3 = rmsOf (oSome, 0, 3 * period - 240, 3 * period + 240);
+        check (e3 > 0.1f * e1 && e3 < e1, "Memory Man: Feedback 7.5 gives decaying repeats (3rd re 1st " + juce::String (e3 / e1, 2) + ")");
+        check (none < 1e-4f, "Memory Man: no repeats with Feedback at 0");
+        check (full > 0.05f, "Memory Man: full Feedback self-oscillates (" + juce::String (full, 3) + " V rms)");
+    }
+    {
+        // Vibrato bends the pitch of a held tone faster than Chorus
+        auto wobble = [&] (float mode)
+        {
+            auto k = defaultsFor (id);
+            k[1] = 1.0f; k[2] = 0.0f; k[3] = 0.0f; k[4] = 1.0f; k[5] = mode;
+            const auto o = runPedal (id, k, 3.0, [] (int i) { return 0.1f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 48000.0); });
+            // zero-crossing periods: count how often the period swings
+            std::vector<double> periods;
+            double last = -1.0;
+            for (int i = 48000; i < o.getNumSamples() - 1; ++i)
+                if (o.getSample (0, i) <= 0.0f && o.getSample (0, i + 1) > 0.0f)
+                {
+                    const auto t = (double) i + o.getSample (0, i) / (o.getSample (0, i) - o.getSample (0, i + 1));
+                    if (last >= 0.0) periods.push_back (t - last);
+                    last = t;
+                }
+            double lo = 1e9, hi = 0.0;
+            int turns = 0;
+            for (size_t j = 2; j < periods.size(); ++j)
+            {
+                lo = std::min (lo, periods[j]); hi = std::max (hi, periods[j]);
+                if ((periods[j] - periods[j - 1]) * (periods[j - 1] - periods[j - 2]) < 0.0) ++turns;
+            }
+            const auto cents = 1200.0 * std::log2 (hi / lo);
+            return std::pair { cents, turns };
+        };
+        const auto [cc, ct] = wobble (0.0f);
+        const auto [vc, vt] = wobble (1.0f);
+        std::cout << "        pitch swing at full Depth, 42 ms: chorus " << cc << " cents, vibrato " << vc << " cents\n";
+        check (vc > 30.0 && cc > 10.0 && vc > cc, "Memory Man: Depth bends the pitch, more in Vibrato (" + juce::String (cc, 0) + " / " + juce::String (vc, 0) + " cents)");
+    }
+    {
+        // more Level = more gain and, cranked, overdrive
+        auto k = defaultsFor (id);
+        k[1] = 0.0f;
+        k[0] = 0.2f; const auto lo = sineGainDb (id, k, 220.0, 0.05f);
+        k[0] = 0.9f; const auto hi = sineGainDb (id, k, 220.0, 0.05f);
+        check (hi - lo > 12.0f, "Memory Man: Level sets the gain (" + juce::String (lo, 1) + " -> " + juce::String (hi, 1) + " dB)");
+        k[0] = 1.0f;
+        const auto loud = sineGainDb (id, k, 220.0, 1.0f);
+        check (loud < 18.0f, "Memory Man: the preamp clips when pushed (" + juce::String (loud, 1) + " dB at 1 V in)");
+    }
+}
+
+#include "EHXModulationTests.inc"
+
+// Circuit::opAmp() inside negative feedback: the output must stay between its rails
+static void oxfordTests()
+{
+    std::cout << "TKOG Oxford Drive\n";
+    using K = pe::oxd::Model::Knob;
+    const juce::String id = "tkogoxforddrive";
+    const float clipPos[] = { 1.0f, 0.5f, 0.0f };  // Si, LED, asym (top to bottom)
+    const float voicePos[] = { 1.0f, 0.5f, 0.0f }; // '91, '01, '88
+    const char* clipName[] = { "Si", "LED", "asym" };
+    const char* voiceName[] = { "'91", "'01", "'88" };
+    // the panel legends map to the right modes
+    check (pe::oxd::Model::clipMode (1.0f) == pe::oxd::Circuit::si && pe::oxd::Model::clipMode (0.5f) == pe::oxd::Circuit::led
+               && pe::oxd::Model::clipMode (0.0f) == pe::oxd::Circuit::asym && pe::oxd::Model::voiceMode (1.0f) == pe::oxd::Circuit::v91
+               && pe::oxd::Model::voiceMode (0.5f) == pe::oxd::Circuit::v01 && pe::oxd::Model::voiceMode (0.0f) == pe::oxd::Circuit::v88,
+           "Oxford Drive: CLIP top/middle/bottom = Si/LED/asym, VOICE = '91/'01/'88");
+    check (std::abs (pe::oxd::Model::volumeGain (0.5f) - 1.0) < 1e-9 && pe::oxd::Model::volumeGain (0.0f) == 0.0
+               && pe::oxd::Model::volumeGain (1.0f) > 8.0,
+           "Oxford Drive: Volume is unity at noon, silent at 0, a big boost at 10");
+
+    // All nine CLIP/VOICE modes equally loud at the default settings, on a guitar-like signal
+    // (single notes across the neck at the level of the test guitar the trims were set with)
+    {
+        auto strum = [] (int i)
+        {
+            static const double notes[] = { 82.4, 110.0, 146.8, 196.0, 246.9, 329.6, 392.0, 523.3, 659.3, 440.0 };
+            const auto t = (double) i / 48000.0;
+            double v = 0.0;
+            for (int k = std::max (0, (int) (t / 0.3) - 6); k <= (int) (t / 0.3); ++k)
+            {
+                const auto tt = t - 0.3 * k;
+                for (int h = 1; h <= 12; ++h)
+                    v += std::sin (2.0 * juce::MathConstants<double>::pi * notes[k % 10] * h * tt) / std::pow ((double) h, 1.3) * std::exp (-4.0 * tt);
+            }
+            return (float) (0.15 * v); // K-weighted about -22 dBFS, like the test guitar
+        };
+        const auto dry = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 4.0, strum);
+        // K-weighted (ITU-R BS.1770, 48 kHz coefficients) like the trims in OxfordDriveFit.h
+        auto kRms = [] (const juce::AudioBuffer<float>& b)
+        {
+            double s1[2] {}, s2[2] {}, sum = 0.0; int n = 0;
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                const double x = b.getSample (0, i);
+                const double y1 = 1.53512485958697 * x + s1[0];
+                s1[0] = -2.69169618940638 * x - (-1.69065929318241) * y1 + s1[1];
+                s1[1] = 1.19839281085285 * x - 0.73248077421585 * y1;
+                const double y2 = y1 + s2[0];
+                s2[0] = -2.0 * y1 - (-1.99004745483398) * y2 + s2[1];
+                s2[1] = y1 - 0.99007225036621 * y2;
+                if (i >= 4800) { sum += y2 * y2; ++n; }
+            }
+            return (float) std::sqrt (sum / std::max (1, n));
+        };
+        const auto dryRms = kRms (dry);
+        float lo = 1e9f, hi = -1e9f;
+        juce::String line = "        K-weighted level re dry (dB):";
+        for (int m = 0; m < 3; ++m)
+            for (int v = 0; v < 3; ++v)
+            {
+                auto k = defaultsFor (id);
+                k[K::clip] = clipPos[m]; k[K::voice] = voicePos[v];
+                const auto o = runPedal (id, k, 4.0, strum);
+                const auto db = juce::Decibels::gainToDecibels (kRms (o) / dryRms);
+                lo = std::min (lo, db); hi = std::max (hi, db);
+                line << "  " << clipName[m] << voiceName[v] << " " << juce::String (db, 1);
+            }
+        std::cout << line << "\n";
+        check (hi - lo < 3.0f, "Oxford Drive: all CLIP/VOICE modes within 3 dB of each other (spread " + juce::String (hi - lo, 1) + " dB)");
+        check (lo > -4.0f && hi < 4.0f, "Oxford Drive: about unity at Volume noon, Gain 5 (" + juce::String (lo, 1) + " .. " + juce::String (hi, 1) + " dB)");
+    }
+    // Gain: more distortion turned up (a quiet note is compressed less at Gain 0)
+    {
+        auto k = defaultsFor (id);
+        k[K::gain] = 0.0f; const auto g0 = sineGainDb (id, k, 440.0, 0.003f);
+        k[K::gain] = 1.0f; const auto g10 = sineGainDb (id, k, 440.0, 0.003f);
+        check (g10 - g0 > 10.0f, "Oxford Drive: Gain adds gain (" + juce::String (g0, 1) + " -> " + juce::String (g10, 1) + " dB, quiet 440 Hz)");
+        const auto loud = sineGainDb (id, k, 440.0, 0.3f);
+        check (g10 - loud > 20.0f, "Oxford Drive: clips at full Gain (" + juce::String (g10, 1) + " dB quiet, " + juce::String (loud, 1) + " dB loud)");
+    }
+    // Tone controls (at full Gain, so the clipper sets the level and the EQ shows after it)
+    {
+        auto k = defaultsFor (id); k[K::gain] = 1.0f;
+        k[K::bass] = 0.0f; const auto b0 = sineGainDb (id, k, 80.0, 0.1f);
+        k[K::bass] = 1.0f; const auto b10 = sineGainDb (id, k, 80.0, 0.1f);
+        check (b10 - b0 > 6.0f, "Oxford Drive: Bass up = more 80 Hz (" + juce::String (b0, 1) + " -> " + juce::String (b10, 1) + " dB)");
+        k = defaultsFor (id); k[K::gain] = 1.0f;
+        k[K::treble] = 0.0f; const auto t0 = highShareDb (id, k, 0.1f, 3000.0);
+        k[K::treble] = 1.0f; const auto t10 = highShareDb (id, k, 0.1f, 3000.0);
+        check (t10 - t0 > 6.0f, "Oxford Drive: Treble up is brighter (energy above 3 kHz " + juce::String (t0, 1) + " -> " + juce::String (t10, 1) + " dB)");
+        k = defaultsFor (id); k[K::gain] = 1.0f;
+        k[K::contour] = 0.0f; const auto c0 = sineGainDb (id, k, 700.0, 0.1f);
+        k[K::contour] = 1.0f; const auto c10 = sineGainDb (id, k, 700.0, 0.1f);
+        check (c0 - c10 > 10.0f, "Oxford Drive: Contour up scoops the mids (700 Hz " + juce::String (c0, 1) + " -> " + juce::String (c10, 1) + " dB)");
+    }
+    // VOICE: '01 is the brightest, '91 the darkest (full Gain)
+    {
+        float share[3];
+        for (int v = 0; v < 3; ++v)
+        {
+            auto k = defaultsFor (id); k[K::gain] = 1.0f; k[K::voice] = voicePos[v];
+            share[v] = highShareDb (id, k, 0.1f, 4000.0);
+        }
+        check (share[1] > share[2] && share[2] > share[0], "Oxford Drive: Voice '01 brightest, then '88, then '91 (energy above 4 kHz "
+               + juce::String (share[0], 1) + ", " + juce::String (share[1], 1) + ", " + juce::String (share[2], 1) + " dB)");
+    }
+    // Flicking the toggles while playing stays finite, and the solver converges on a hot pluck
+    {
+        pe::OxfordDrive p; p.prepare (48000.0, 512, 1);
+        juce::AudioBuffer<float> b (1, 48000 * 3);
+        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 4.0f * pluck (i));
+        juce::dsp::AudioBlock<float> blk (b);
+        auto k = defaultsFor (id); k[K::gain] = 1.0f; k[K::bass] = 1.0f; k[K::contour] = 0.0f;
+        int step = 0;
+        for (size_t s = 0; s < (size_t) b.getNumSamples(); s += 512, ++step)
+        {
+            k[K::clip] = clipPos[(step / 10) % 3];
+            k[K::voice] = voicePos[(step / 30) % 3];
+            p.process (blk.getSubBlock (s, std::min ((size_t) 512, (size_t) b.getNumSamples() - s)), k);
+        }
+        check (allFiniteIn (b), "Oxford Drive: finite while flicking CLIP and VOICE on a hot input");
+        long long failures_ = 0, fallbacks = 0;
+        for (int m = 0; m < 3; ++m)
+        {
+            failures_ += p.model (0).circuit (m).failures();
+            fallbacks += p.model (0).circuit (m).fallbacks();
+        }
+        check (failures_ == 0, "Oxford Drive: solver converges on a hot pluck at full Gain in every CLIP mode ("
+               + juce::String (fallbacks) + " fallbacks, " + juce::String (failures_) + " failures)");
+    }
+}
+
+static void opAmpRailTests()
+{
+    std::cout << "Solver op-amp rails\n";
+    // inverting gain of 10 around a mid-rail bias: Ri 1k, Rf 10k
+    auto run = [] (double lo, double hi, double bias, double amp, double& outMin, double& outMax, double& linErr, long long& fails)
+    {
+        pe::cs::Circuit c;
+        const auto in = c.node(), ref = c.node(), minus = c.node(), out = c.node();
+        const auto src = c.voltageSource (in, pe::cs::Circuit::gnd, bias);
+        c.voltageSource (ref, pe::cs::Circuit::gnd, bias);
+        c.resistor (in, minus, 1.0e3);
+        c.resistor (minus, out, 10.0e3);
+        c.resistor (out, pe::cs::Circuit::gnd, 10.0e3); // a load
+        c.opAmp (ref, minus, out, lo, hi);
+        const auto pr = c.addProbe (out);
+        c.prepare (48000.0);
+        outMin = 1e9; outMax = -1e9; linErr = 0.0;
+        for (int i = 0; i < 4800; ++i)
+        {
+            const auto s = amp * std::sin (2.0 * 3.14159265358979 * 1000.0 * i / 48000.0);
+            c.setSource (src, bias + s);
+            c.process();
+            const auto v = c.probe (pr);
+            outMin = std::min (outMin, v);
+            outMax = std::max (outMax, v);
+            linErr = std::max (linErr, std::abs (v - (bias - 10.0 * s)));
+        }
+        fails = c.statFailures;
+    };
+    double mn, mx, err;
+    long long fails;
+    run (-6.5, 6.5, 0.0, 1.0, mn, mx, err, fails);
+    check (mx < 6.55 && mn > -6.55 && mx > 6.3 && mn < -6.3 && fails == 0,
+           "opAmp: inverting x10 on 1 V stays inside +-6.5 V rails (got " + juce::String (mn, 2) + " .. " + juce::String (mx, 2) + " V)");
+    run (-6.5, 6.5, 0.0, 0.3, mn, mx, err, fails);
+    check (err < 0.01 && fails == 0, "opAmp: linear below the rails (x10 on 0.3 V, worst error " + juce::String (err * 1000.0, 2) + " mV)");
+    run (1.0, 8.0, 4.5, 1.0, mn, mx, err, fails);
+    check (mx < 8.05 && mn > 0.95 && mx > 7.8 && mn < 1.2 && fails == 0,
+           "opAmp: asymmetric rails 1..8 V hold too (got " + juce::String (mn, 2) + " .. " + juce::String (mx, 2) + " V)");
+}
+
 int main (int argc, char** argv)
 {
+    if (argc >= 2 && juce::String (argv[1]) == "--solver")
+    {
+        opAmpRailTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--ehx")
+    {
+        ehxModulationTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--dmm")
+    {
+        memoryManTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 3 && juce::String (argv[1]) == "--render-shoegazer")
     {
         // the same DI through the Shoegazer at 4x and 2x oversampling, for listening
@@ -1117,6 +1714,31 @@ int main (int argc, char** argv)
                       << juce::String (10.0 * std::log10 (std::max (1e-30, total - harmonics) / total), 1) << " dB re the output\n";
         }
         return 0;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--muff")
+    {
+        muffulettaTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--oxford")
+    {
+        oxfordTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--od3")
+    {
+        od3Tests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--fuzzfactory")
+    {
+        fuzzFactoryTests();
+    od3Tests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
     }
     if (argc >= 2 && juce::String (argv[1]) == "--classic")
     {
@@ -1358,6 +1980,12 @@ int main (int argc, char** argv)
 
     lovetoneTests();
     classicPedalTests();
+    fuzzFactoryTests();
+    ehxModulationTests();
+    memoryManTests();
+    muffulettaTests();
+    oxfordTests();
+    opAmpRailTests();
 
     {
         std::cout << "12 controls per pedal\n";

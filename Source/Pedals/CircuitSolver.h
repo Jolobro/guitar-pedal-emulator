@@ -1,7 +1,7 @@
 #pragma once
 
 // A small SPICE-like solver for whole pedal circuits: resistors, capacitors, voltage
-// sources, op-amps, diodes, LEDs and bipolar transistors, simulated sample by sample.
+// sources, op-amps, diodes, LEDs, bipolar transistors and JFETs, simulated sample by sample.
 //
 // Method: modified nodal analysis with trapezoidal capacitors. The linear part is
 // inverted once (again whenever a pot moves), so each sample only solves the small
@@ -36,6 +36,18 @@ inline BjtModel oc75() { return { 2.5e-7, 90.0, 2.0, 1.15 }; }      // germanium
 inline BjtModel mpsa18() { return { 3.4e-14, 1000.0, 4.0, 1.0 }; }   // high-gain, low-noise NPN
 inline BjtModel n2n2222a() { return { 1.43e-14, 256.0, 6.1, 1.0 }; }
 inline BjtModel p2n2907a() { return { 6.5e-16, 232.0, 3.56, 1.0 }; }
+} // namespace models
+
+/** Square-law (Shichman-Hodges) parameters for one JFET. */
+struct JfetModel
+{
+    double beta = 1e-3; // A/V^2: Idss = beta * vto^2
+    double vto = -1.0;  // pinch-off voltage (negative for N-channel)
+};
+
+namespace models
+{
+inline JfetModel k2sk209gr() { return { 4.0e-3 / (0.6 * 0.6), -0.6 }; } // 2SK209-GR / 2SK184-GR: Idss ~4 mA
 } // namespace models
 
 class Circuit
@@ -110,6 +122,31 @@ public:
         devices.push_back (d);
     }
 
+    /** N- or P-channel JFET. Drain, gate, source. Square law, symmetric in drain and source
+        (so it works in the triode region and reversed); the gate junction is not modelled,
+        add diodes where a gate can be forward biased. */
+    void jfet (int dr, int g, int s, bool pChannel, const JfetModel& model)
+    {
+        Device d { Device::jfet };
+        d.bf = model.beta; d.lo = model.vto; d.knee = 0.02;
+        // N ports: (g,s), (g,d); channel current from d to s. P: everything mirrored.
+        d.ctrl = pChannel ? addPort (ctrlPorts, s, g) : addPort (ctrlPorts, g, s);
+        pChannel ? addPort (ctrlPorts, dr, g) : addPort (ctrlPorts, g, dr);
+        d.out = pChannel ? addPort (outPorts, s, dr) : addPort (outPorts, dr, s);
+        devices.push_back (d);
+    }
+
+    /** A JFET that always stays in saturation (followers, differential pairs, gain stages with a
+        large drain voltage): only its gate-source voltage is solved, which is cheaper. */
+    void jfetActive (int dr, int g, int s, bool pChannel, const JfetModel& model)
+    {
+        Device d { Device::jfetActive };
+        d.bf = model.beta; d.lo = model.vto; d.knee = 0.02;
+        d.ctrl = pChannel ? addPort (ctrlPorts, s, g) : addPort (ctrlPorts, g, s);
+        d.out = pChannel ? addPort (outPorts, s, dr) : addPort (outPorts, dr, s);
+        devices.push_back (d);
+    }
+
     /** A transistor that never saturates (followers, buffers): only its base-emitter junction
         is solved, which is cheaper. Collector current = bf * base current. */
     void bjtActive (int c, int b, int e, bool pnp, const BjtModel& model)
@@ -132,13 +169,20 @@ public:
         devices.push_back (d);
     }
 
-    /** Op-amp with enough bandwidth to treat as ideal, whose output swings between lo and hi. */
+    /** Op-amp with enough bandwidth to treat as ideal, whose output swings between lo and hi.
+        The 2e5 gain stage drives an internal node through 1 Mohm, and that node is held to lo..hi
+        by a very stiff clamp (0.01 ohm), then buffered out through 50 ohm. (A clamp on the output
+        of the bare VCVS doesn't hold under negative feedback: the loop just drives harder.) Past the
+        rail it gives way by only gain * rClamp / rDrive = 2 mV per volt across the inputs; one
+        nonlinear port, as cheap as before. */
     void opAmp (int plus, int minus, int out, double lo, double hi)
     {
-        const auto inner = node();
-        vcvs (inner, gnd, plus, minus, 2.0e5);
-        resistor (inner, out, 50.0);
-        clamp (out, lo, hi);
+        const auto drive = node(), inner = node(), buffered = node();
+        vcvs (drive, gnd, plus, minus, 2.0e5);
+        resistor (drive, inner, 1.0e6);
+        clamp (inner, lo, hi, 0.01, 0.02);
+        vcvs (buffered, gnd, inner, gnd, 1.0);
+        resistor (buffered, out, 50.0);
     }
 
     /** Op-amp with a dominant pole (gain-bandwidth product in Hz) and a slew-rate limit (V/s),
@@ -318,7 +362,7 @@ private:
     struct Port { int a, b; };
     struct Device
     {
-        enum Kind { diode, diodePair, bjt, bjtActive, clamp, transconductor } kind;
+        enum Kind { diode, diodePair, bjt, bjtActive, clamp, transconductor, jfet, jfetActive } kind;
         int ctrl = 0, out = 0;
         double is = 0, n = 1, bf = 100, br = 1, lo = 0, hi = 0, r = 1, knee = 0.05, gm = 0, iMax = 0;
     };
@@ -409,6 +453,26 @@ private:
                     J (o, c) = (sigmoid (up) + sigmoid (dn)) / d.r;
                     break;
                 }
+                case Device::jfet:
+                {
+                    // I = beta (h(vgs - vto)^2 - h(vgd - vto)^2), h = smoothed max(0, .)
+                    const auto k = d.knee, vto = std::abs (d.lo);
+                    const auto a = (vCtrl[c] + vto) / k, b = (vCtrl[c + 1] + vto) / k;
+                    const auto ha = k * softplus (a), hb = k * softplus (b);
+                    constexpr double gds = 1e-9;
+                    iOut[o] = d.bf * (ha * ha - hb * hb) + gds * (vCtrl[c] - vCtrl[c + 1]);
+                    J (o, c) = 2.0 * d.bf * ha * sigmoid (a) + gds;
+                    J (o, c + 1) = -2.0 * d.bf * hb * sigmoid (b) - gds;
+                    break;
+                }
+                case Device::jfetActive:
+                {
+                    const auto k = d.knee, a = (vCtrl[c] + std::abs (d.lo)) / k;
+                    const auto ha = k * softplus (a);
+                    iOut[o] = d.bf * ha * ha + 1e-12 * vCtrl[c];
+                    J (o, c) = 2.0 * d.bf * ha * sigmoid (a) + 1e-12;
+                    break;
+                }
                 case Device::transconductor:
                 {
                     const auto u = d.gm * vCtrl[c] / d.iMax;
@@ -430,13 +494,14 @@ private:
         portOutCount.assign ((size_t) q, 0);
         for (auto& d : devices)
         {
-            const int span = d.kind == Device::bjt ? 2 : 1;
+            const int span = (d.kind == Device::bjt || d.kind == Device::jfet) ? 2 : 1;
             const int outs = (d.kind == Device::bjt || d.kind == Device::bjtActive) ? 2 : 1;
-            const bool junction = d.kind != Device::clamp && d.kind != Device::transconductor;
+            const bool junction = d.kind != Device::clamp && d.kind != Device::transconductor && d.kind != Device::jfet
+                                  && d.kind != Device::jfetActive;
             for (int j = 0; j < span; ++j)
             {
                 const auto c = (size_t) (d.ctrl + j);
-                stepLimit[c] = junction ? 0.1 : 2.0;
+                stepLimit[c] = junction ? 0.1 : ((d.kind == Device::jfet || d.kind == Device::jfetActive) ? 0.5 : 2.0);
                 stepKind[c] = ! junction ? 0 : (d.kind == Device::diodePair ? 2 : 1);
                 portOutCount[c] = outs;
                 portOuts[c] = { d.out, d.out + outs - 1 };
