@@ -27,7 +27,15 @@ struct PanelDesign
         bossBig,      // Boss compact: fluted black skirt, brushed warm-silver cap, white line on the skirt
         bossChecker,  // Boss compact small knob: black skirt with a checkered knurl, brushed cap
         jhs,          // JHS: yellow seven-lobed cap on a round yellow skirt, white line (a dot too on rotaries)
-        smoothBlack   // EHX Nano: smooth matte black knob, soft bevel, white line to the edge
+        smoothBlack,  // EHX Nano: smooth matte black knob, soft bevel, white line to the edge
+        klon,         // Klon Centaur: oxblood bakelite knob, domed cap, a raised fin as the pointer
+        chaseBliss,   // Chase Bliss: finely knurled silver-white skirt, white cap with a ring groove, a white ridge line
+        bossOrange,   // Boss Waza Craft HM-2W: black knurled skirt, orange cap with a black line
+        fender,       // Fender Hammertone: chrome skirt printed 1-10 (it turns), black knurled cap with an F
+        trimmer,      // a small square trimpot with a slotted white rotor (internal trims)
+        fader,        // a vertical slide pot: black cap with a white line, in a slot (EHX Micro Synth)
+        spaceEcho,    // TKOG EQ-201 (Space Echo style): spun-chrome skirt, black knurled knob, silver top
+        ssbsWhite     // Smallsound/Bigsound Mini: white fluted knob, spun-aluminium cone top, black rim notch
     };
     enum class SwitchStyle { bat, slide, slideHorizontal, batHorizontal /* mini toggle lying sideways */ };
 
@@ -44,6 +52,14 @@ struct PanelDesign
     float diameterOf (size_t i) const { return i < knobDiameters.size() && knobDiameters[i] > 0.0f ? knobDiameters[i] : knobDiameter; }
     KnobStyle styleOf (size_t i) const { return i < knobStyles.size() ? knobStyles[i] : knobStyle; }
     juce::Colour knobRing {}; // printed arc around each knob; transparent = none
+    /** Fader controls: how far the cap travels (px), centred on the control's point; the cap is
+        diameterOf() wide. 0 at the bottom, 1 at the top. */
+    float faderTravel = 100.0f;
+    /** The fader cap's height; faderCap transparent = a black moulded cap with a white line,
+        otherwise a plain rounded pill in that colour. faderSlot false: the art draws the slots. */
+    float faderCapHeight = 16.0f;
+    juce::Colour faderCap {};
+    bool faderSlot = true;
     /** Pointer colour per control index (marshall knobs); missing entries are white. */
     std::vector<juce::Colour> pointerColours;
 
@@ -54,10 +70,24 @@ struct PanelDesign
 
     SwitchStyle switchStyle = SwitchStyle::bat;
     juce::Colour switchText { 0x8cffffff }; // the ON/OFF beside bat switches
+    /** False when the art prints three-way switches' positions itself: the switch then draws only
+        its lever, centred on its point. */
+    bool switchPositionNames = true;
     bool switchOnLeft = false; // horizontal slides: "on" is the left position
 
     /** When set, the whole treadle is the bypass switch (Ibanez Tone-Lok): no round stomp switch. */
     std::optional<juce::Rectangle<float>> treadle;
+
+    /** Index of a control drawn as a rocking expression treadle filling expressionArea (Whammy):
+        drag up for toe down, double-click for toe up. -1 = none. */
+    int expressionControl = -1;
+    juce::Rectangle<float> expressionArea;
+    juce::Colour expressionPlate {}; // the inset plate down the treadle; transparent = none
+    juce::String expressionLogo;     // printed down the plate
+
+    /** Optional: drawn over the art and under the controls from every control's current 0..1 value
+        (LEDs that follow a selector, say); repainted whenever a control moves. */
+    std::function<void (juce::Graphics&, const std::vector<float>& values)> live;
 
     /** Enclosure outline in component pixels; empty = rounded rectangle. */
     juce::Path outline;
@@ -65,7 +95,10 @@ struct PanelDesign
     /** The bypass LED: shown above the footswitch unless ledAt is set; ledCaption prints "ON". */
     bool showLed = true, ledCaption = true;
     bool ledAmber = false; // a yellow-amber bypass LED instead of red
+    juce::Colour ledColour {}; // any other lit colour for the bypass LED (transparent = red / amber above)
     std::optional<juce::Point<float>> ledAt;
+    /** How far above each extra footswitch its LED sits. */
+    float footswitchLedRise = 36.0f;
     /** False when the art prints the knob names itself (switch names are always printed). */
     bool printKnobLabels = true;
     bool printSwitchLabels = true;

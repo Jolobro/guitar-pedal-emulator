@@ -36,6 +36,9 @@ inline BjtModel oc75() { return { 2.5e-7, 90.0, 2.0, 1.15 }; }      // germanium
 inline BjtModel mpsa18() { return { 3.4e-14, 1000.0, 4.0, 1.0 }; }   // high-gain, low-noise NPN
 inline BjtModel n2n2222a() { return { 1.43e-14, 256.0, 6.1, 1.0 }; }
 inline BjtModel p2n2907a() { return { 6.5e-16, 232.0, 3.56, 1.0 }; }
+inline BjtModel n2sc2240gr() { return { 1.0e-14, 300.0, 4.0, 1.0 }; } // low-noise NPN, hFE grade GR (200-400)
+inline BjtModel p2sa970gr() { return { 1.0e-14, 300.0, 4.0, 1.0 }; }  // its PNP complement
+inline BjtModel n2n5089() { return { 5.9e-15, 1000.0, 2.0, 1.0 }; }    // high-gain NPN (hFE 400-1200)
 } // namespace models
 
 /** Square-law (Shichman-Hodges) parameters for one JFET. */
@@ -48,6 +51,7 @@ struct JfetModel
 namespace models
 {
 inline JfetModel k2sk209gr() { return { 4.0e-3 / (0.6 * 0.6), -0.6 }; } // 2SK209-GR / 2SK184-GR: Idss ~4 mA
+inline JfetModel n2n5457() { return { 1.125e-3, -1.372 }; } // 2N5457, the common SPICE model: Idss ~2.1 mA
 } // namespace models
 
 class Circuit
@@ -267,6 +271,12 @@ public:
         probeValues.assign (probeNodes.size(), 0.0);
         reset();
     }
+
+    /** The leak to ground on every node while solving the DC operating point (default 1e-9 S,
+        which helps the Newton solve start). Audio runs with 1e-12 S, so a node biased through a
+        large resistor (1M) settles a few mV away from its DC solution after reset: a thump when
+        the gain after it is high. Such a circuit can set this to 1e-12 S. Call before prepare(). */
+    void setDcLeak (double siemens) noexcept { dcGmin = siemens; }
 
     /** Back to the DC operating point with the input at 0 V. */
     void reset()
@@ -689,7 +699,7 @@ private:
             if (b > 0) M (b - 1, b - 1) += g;
             if (a > 0 && b > 0) { M (a - 1, b - 1) -= g; M (b - 1, a - 1) -= g; }
         };
-        const auto gmin = dc ? 1e-9 : 1e-12;
+        const auto gmin = dc ? dcGmin : 1e-12;
         for (int i = 0; i < numNodes; ++i)
             M (i, i) += gmin;
         for (auto& e : linears)
@@ -867,7 +877,7 @@ private:
     }
 
     int numNodes = 0, numSourceVars = 0, dim = 0, q = 0, p = 0;
-    double fs = 48000.0;
+    double fs = 48000.0, dcGmin = 1e-9;
     bool dirty = true;
     std::vector<Linear> linears;
     std::vector<Source> sources;

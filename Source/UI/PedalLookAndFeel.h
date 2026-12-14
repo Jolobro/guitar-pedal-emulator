@@ -39,6 +39,13 @@ public:
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
 
+    /** Sliders with knobStyle "fader": a slide pot's slot and cap (vertical linear sliders). */
+    void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
+                           float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
+    int getSliderThumbRadius (juce::Slider&) override;
+    /** A fader's travel starts and ends "faderIndent" px (half its cap) inside its component;
+        "faderCap" (ARGB, 0 = black moulded cap) and "faderSlot" (false = the art draws it). */
+
     /** A black chicken-head pointer knob (rotary selectors, and every knob on some pedals).
         radius is the round base; the pointer reaches about 1.45x further. */
     /** The knobs copied from real pedals: "marshall", "silverSkirt", "chromeCap", "davies". */

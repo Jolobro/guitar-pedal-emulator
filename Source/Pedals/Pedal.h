@@ -39,6 +39,11 @@ struct KnobSpec
     std::array<juce::String, 3> positionNames {};
     /** Drawn as an extra stomp switch (with its own LED) next to the bypass footswitch. */
     bool isFootswitch = false;
+    /** With isFootswitch: on only while held down (press-and-hold), like a soft-touch switch. */
+    bool isMomentary = false;
+    /** With isFootswitch: tap toggles off (0) / on (0.5); holding it down for longer than ~0.4 s
+        sets 1 (on + held, e.g. freeze or overdub) until it's released, then back to on. */
+    bool hasHold = false;
     /** When not empty: a rotary selector (Lovetone-style pointer knob) with one position per
         name. Position i of n is stored as i / (n - 1); read it back with rotaryIndex(). */
     std::vector<juce::String> rotaryNames {};

@@ -15,7 +15,7 @@ constexpr int addTileHeight = 300;
 const juce::StringArray& effectTypeOrder()
 {
     static const juce::StringArray order { "Boost & Utility", "Overdrive", "Distortion", "Fuzz",
-                                           "Filter", "Modulation", "Delay", "Other" };
+                                           "Filter", "Modulation", "Pitch", "Delay", "Other" };
     return order;
 }
 
@@ -31,10 +31,15 @@ juce::String effectTypeFor (const juce::String& id)
         { "bossod3", "Overdrive" },
         { "tkogoxforddrive", "Overdrive" },
         { "lovetonebrownsource", "Overdrive" },
+        { "ehxdoublemuff", "Overdrive" },
+        { "kloncentaur", "Overdrive" },
+        { "tkogeq201", "Overdrive" },
 
         { "tech21xxl", "Distortion" },
         { "marshallguvnor", "Distortion" },
         { "bixonicexpandora", "Distortion" },
+        { "bosshm2", "Distortion" },
+        { "fendergodzilla", "Distortion" },
 
         { "lovetonebigcheese", "Fuzz" },
         { "rogermayeraxisfuzz", "Fuzz" },
@@ -44,8 +49,10 @@ juce::String effectTypeFor (const juce::String& id)
         { "zvexfuzzfactory", "Fuzz" },
         { "zvexfuzzfactory7", "Fuzz" },
         { "jhsmuffuletta", "Fuzz" },
+        { "ssbsmini", "Fuzz" },
 
         { "lovetonemeatball", "Filter" },
+        { "ehxmicrosynth", "Filter" },
 
         { "lovetonedoppelganger", "Modulation" },
         { "lovetonewobulator", "Modulation" },
@@ -55,9 +62,14 @@ juce::String effectTypeFor (const juce::String& id)
         { "ehxbadstone", "Modulation" },
         { "ehxsmallclone", "Modulation" },
         { "ehxechoflanger", "Modulation" },
+        { "eqdrainbowmachine", "Modulation" },
+
+        { "digitechwhammy", "Pitch" },
 
         { "ibanezde7", "Delay" },
         { "ehxdeluxememoryman", "Delay" },
+        { "mtlasmcountto5", "Delay" },
+        { "chaseblissmood", "Delay" },
     };
     const auto it = types.find (id);
     return it != types.end() ? it->second : juce::String ("Other");

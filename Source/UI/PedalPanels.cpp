@@ -1,6 +1,8 @@
 #include "PedalPanels.h"
+#include "Pedals/DigiTechWhammy.h" // the Whammy panel lights the LED of the selected setting
 
 #include <map>
+#include <tuple>
 
 namespace pe
 {
@@ -1062,6 +1064,75 @@ PanelDesign fuzzFactory7()
 } // namespace
 
 //==============================================================================
+/** Boss compact plate: OUTPUT / INPUT legends with their arrows (signal flows right to left). */
+static void bossJackLegends (juce::Graphics& g, juce::Colour ink, float y)
+{
+    const auto helv = juce::Font (juce::FontOptions ("Helvetica Neue", "Bold", 13.0f));
+    const auto arrow = [&g, ink] (float x0, float x1, float yy)
+    {
+        juce::Path p;
+        p.startNewSubPath (x1, yy);
+        p.lineTo (x0 + 2.0f, yy);
+        p.startNewSubPath (x0 + 7.0f, yy - 5.5f);
+        p.lineTo (x0 + 1.5f, yy);
+        p.lineTo (x0 + 7.0f, yy + 5.5f);
+        g.setColour (ink);
+        g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    arrow (15, 31, y);
+    print (g, "OUTPUT", helv, ink, { 35, y - 8.0f, 64, 16 }, juce::Justification::centredLeft);
+    print (g, "INPUT", helv, ink, { 134, y - 8.0f, 54, 16 }, juce::Justification::centredRight);
+    arrow (189, 206, y);
+}
+
+/** Boss compact rubber pad with the BOSS logo moulded in; the logo's badge starts at logoAt. */
+static void bossPad (juce::Graphics& g, Rect pad, Pt logoAt, float logoScale)
+{
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillRoundedRectangle (pad.translated (0.0f, 1.5f).expanded (1.0f), 7.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff252622), pad.getX(), pad.getY(),
+                                             juce::Colour (0xff161714), pad.getX(), pad.getBottom(), false));
+    g.fillRoundedRectangle (pad, 6.0f);
+    juce::Random rng (3);
+    for (int i = 0; i < 700; ++i) // matte rubber grain
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.015f + 0.02f * rng.nextFloat()));
+        g.fillRect (pad.getX() + rng.nextFloat() * pad.getWidth(), pad.getY() + rng.nextFloat() * pad.getHeight(), 1.0f, 1.0f);
+    }
+
+    // moulded logo: a raised outline caught by the light on its top edge, no colour of its own
+    const auto place = juce::AffineTransform::scale (logoScale).translated (logoAt);
+    const auto emboss = [&g, &place] (juce::Path p)
+    {
+        p.applyTransform (place);
+        g.setColour (juce::Colours::white.withAlpha (0.13f));
+        g.strokePath (p, juce::PathStrokeType (1.2f), juce::AffineTransform::translation (0.0f, -0.8f));
+        g.setColour (juce::Colours::black.withAlpha (0.7f));
+        g.strokePath (p, juce::PathStrokeType (1.2f), juce::AffineTransform::translation (0.0f, 0.8f));
+        g.setColour (juce::Colour (0xff1e1f1b));
+        g.fillPath (p);
+    };
+    juce::Path badge; // the square badge with its "b"
+    badge.addRoundedRectangle (0.0f, 0.0f, 34.0f, 34.0f, 3.0f);
+    emboss (badge);
+    juce::Path b;
+    b.addRoundedRectangle (9.0f, 5.0f, 4.5f, 24.0f, 1.0f);
+    b.addEllipse (9.0f, 13.0f, 17.0f, 16.0f);
+    juce::Path hole;
+    hole.addEllipse (13.5f, 17.0f, 8.0f, 8.0f);
+    b.addPath (hole);
+    b.setUsingNonZeroWinding (false);
+    emboss (b);
+
+    juce::GlyphArrangement ga;
+    ga.addFittedText (juce::Font (juce::FontOptions ("Arial Black", 50.0f, juce::Font::plain)).withHorizontalScale (1.1f),
+                      "BOSS", 40.0f, -4.0f, 122.0f, 42.0f, juce::Justification::centred, 1);
+    juce::Path word;
+    ga.createPath (word);
+    emboss (word);
+}
+
+//==============================================================================
 /** Boss OD-3, from the user's photo: orange-yellow compact box, big Level and Drive knobs either side of
     the CHECK LED, the small checkered Tone knob between them, the hinged plate printed OUTPUT / INPUT
     and "OverDrive OD-3" over a black rubber pad with the BOSS logo moulded in. */
@@ -1110,72 +1181,95 @@ static PanelDesign bossOD3()
         g.setColour (juce::Colours::white.withAlpha (0.3f));
         g.fillRect (body.getX(), 135.0f, body.getWidth(), 1.0f);
 
-        // jack legends with their arrows (signal flows right to left)
-        const auto arrow = [&g] (float x0, float x1, float y)
-        {
-            juce::Path p;
-            p.startNewSubPath (x1, y);
-            p.lineTo (x0 + 2.0f, y);
-            p.startNewSubPath (x0 + 7.0f, y - 5.5f);
-            p.lineTo (x0 + 1.5f, y);
-            p.lineTo (x0 + 7.0f, y + 5.5f);
-            g.setColour (ink);
-            g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        };
-        arrow (15, 31, 160);
-        print (g, "OUTPUT", helv (13.0f), ink, { 35, 152, 64, 16 }, juce::Justification::centredLeft);
-        print (g, "INPUT", helv (13.0f), ink, { 134, 152, 54, 16 }, juce::Justification::centredRight);
-        arrow (189, 206, 160);
+        bossJackLegends (g, ink, 160.0f);
 
         // model name
         print (g, "OverDrive", juce::Font (juce::FontOptions ("Avenir Next", "Medium", 52.0f)), ink, { 10, 192, 200, 46 });
         print (g, "OD-3", juce::Font (juce::FontOptions ("Avenir Next", "Medium", 27.0f)), ink, { 130, 230, 74, 24 },
                juce::Justification::centredRight);
 
-        // rubber pad with the logo moulded in
-        const Rect pad (11, 257, 199, 124);
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillRoundedRectangle (pad.translated (0.0f, 1.5f).expanded (1.0f), 7.0f);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff252622), pad.getX(), pad.getY(),
-                                                 juce::Colour (0xff161714), pad.getX(), pad.getBottom(), false));
-        g.fillRoundedRectangle (pad, 6.0f);
-        juce::Random rng (3);
-        for (int i = 0; i < 700; ++i) // matte rubber grain
-        {
-            g.setColour (juce::Colours::white.withAlpha (0.015f + 0.02f * rng.nextFloat()));
-            g.fillRect (pad.getX() + rng.nextFloat() * pad.getWidth(), pad.getY() + rng.nextFloat() * pad.getHeight(), 1.0f, 1.0f);
-        }
+        bossPad (g, Rect (11, 257, 199, 124), Pt (30, 268), 1.0f);
+    };
+    return d;
+}
 
-        // moulded logo: a raised outline caught by the light on its top edge, no colour of its own
-        const auto emboss = [&g] (const juce::Path& p)
-        {
-            g.setColour (juce::Colours::white.withAlpha (0.13f));
-            g.strokePath (p, juce::PathStrokeType (1.2f), juce::AffineTransform::translation (0.0f, -0.8f));
-            g.setColour (juce::Colours::black.withAlpha (0.7f));
-            g.strokePath (p, juce::PathStrokeType (1.2f), juce::AffineTransform::translation (0.0f, 0.8f));
-            g.setColour (juce::Colour (0xff1e1f1b));
-            g.fillPath (p);
-        };
-        {
-            juce::Path badge; // the square badge with its "b"
-            badge.addRoundedRectangle (30.0f, 268.0f, 34.0f, 34.0f, 3.0f);
-            emboss (badge);
-            juce::Path b;
-            b.addRoundedRectangle (39.0f, 273.0f, 4.5f, 24.0f, 1.0f);
-            b.addEllipse (39.0f, 281.0f, 17.0f, 16.0f);
-            juce::Path hole;
-            hole.addEllipse (43.5f, 285.0f, 8.0f, 8.0f);
-            b.addPath (hole);
-            b.setUsingNonZeroWinding (false);
-            emboss (b);
 
-            juce::GlyphArrangement ga;
-            ga.addFittedText (juce::Font (juce::FontOptions ("Arial Black", 50.0f, juce::Font::plain)).withHorizontalScale (1.1f),
-                              "BOSS", 70.0f, 264.0f, 122.0f, 42.0f, juce::Justification::centred, 1);
-            juce::Path word;
-            ga.createPath (word);
-            emboss (word);
+//==============================================================================
+/** Boss HM-2W Heavy Metal (Waza Craft), from the user's photo: black compact box, four orange-capped
+    knobs in a row (LEVEL, COLOR MIX L and H under a bracket, DIST.), CHECK LED top centre, orange
+    lettering, "Heavy Metal HM-2w" on the plate and the Waza Craft badge on the rubber pad. The S/C mode
+    switch is on top (Boss moved it there on the HM-2W); the photo doesn't show it, so its spot is a guess. */
+static PanelDesign bossHM2W()
+{
+    static const juce::Colour orange (0xffe9852f);
+    PanelDesign d;
+    d.width = 220;
+    d.height = 393;
+    d.at = { { 39, 62 }, { 87, 62 }, { 134, 62 }, { 181, 62 }, { 42, 21 } }; // Level, Low, High, Dist, Mode
+    d.knobStyle = PanelDesign::KnobStyle::bossOrange;
+    d.knobDiameter = 36.0f;
+    d.treadle = juce::Rectangle<float> (4.0f, 126.0f, 212.0f, 262.0f);
+    d.bypassAt = { 110, 300 };
+    d.ledAt = Pt (110, 24);
+    d.ledCaption = false;
+    d.screws = false;
+    d.printKnobLabels = false;
+    d.switchStyle = PanelDesign::SwitchStyle::slideHorizontal;
+    d.switchText = orange;
+    d.printSwitchLabels = false;
+    d.labelColour = orange;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        const auto helv = [] (float h) { return juce::Font (juce::FontOptions ("Helvetica Neue", "Bold", h)); };
+        const auto dot = [&g] (Pt p) { g.setColour (orange); g.fillEllipse (p.x - 1.9f, p.y - 1.9f, 3.8f, 3.8f); };
+
+        // the fixed top section is a touch lighter than the hinged plate
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.fillRect (body.withBottom (123.0f));
+
+        for (float x : { 39.0f, 87.0f, 134.0f, 181.0f })
+        {
+            dot ({ x, 41.0f });
+            dot ({ x - 16.0f, 87.0f });
+            dot ({ x + 16.0f, 87.0f });
         }
+        print (g, "CHECK", helv (7.5f), orange, { 85, 7, 50, 10 });
+        print (g, "S", helv (8.5f), orange, { 17, 16, 10, 10 });  // mode switch: Standard left, Custom right
+        print (g, "C", helv (8.5f), orange, { 57, 16, 10, 10 });
+        print (g, "LEVEL", helv (12.5f), orange, { 11, 93, 56, 15 });
+        print (g, "DIST.", helv (12.5f), orange, { 153, 93, 56, 15 });
+        print (g, "L", helv (7.5f), orange, { 71, 92, 10, 9 });
+        print (g, "H", helv (7.5f), orange, { 140, 92, 10, 9 });
+        print (g, "COLOR MIX", helv (6.8f), orange, { 82, 92, 57, 9 });
+        g.setColour (orange); // the bracket under COLOR MIX
+        g.fillRect (75.0f, 104.0f, 71.0f, 1.3f);
+        g.fillRect (75.0f, 100.0f, 1.3f, 5.0f);
+        g.fillRect (144.7f, 100.0f, 1.3f, 5.0f);
+
+        // the seam where the plate hinges up
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillRect (body.getX(), 123.0f, body.getWidth(), 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.15f));
+        g.fillRect (body.getX(), 125.0f, body.getWidth(), 1.0f);
+
+        bossJackLegends (g, orange, 150.0f);
+        print (g, "Heavy Metal", juce::Font (juce::FontOptions ("Avenir Next", "Demi Bold", 31.0f)), orange, { 14, 191, 192, 32 });
+        print (g, "HM-2w", juce::Font (juce::FontOptions ("Avenir Next", "Demi Bold", 15.0f)), orange, { 120, 217, 70, 16 },
+               juce::Justification::centredRight);
+
+        bossPad (g, Rect (22, 239, 176, 135), Pt (40, 254), 0.85f);
+
+        // the Waza Craft badge: a black plate with a pale border, 技 and the name in white
+        const Rect badge (52, 288, 116, 29);
+        g.setColour (juce::Colour (0xff0b0b0b));
+        g.fillRoundedRectangle (badge, 3.0f);
+        g.setColour (juce::Colour (0xffb8b8b4));
+        g.drawRoundedRectangle (badge.reduced (1.5f), 2.5f, 1.0f);
+        print (g, juce::String::fromUTF8 ("\xe6\x8a\x80"), juce::Font (juce::FontOptions ("Hiragino Mincho ProN", "W6", 24.0f)),
+               juce::Colours::white, { 55, 289, 28, 27 });
+        print (g, "WAZA CRAFT", helv (11.5f), juce::Colours::white, { 84, 293, 82, 15 }, juce::Justification::centredLeft);
+        g.setColour (juce::Colours::white);
+        g.fillRect (84.0f, 309.0f, 80.0f, 1.0f);
     };
     return d;
 }
@@ -1422,9 +1516,17 @@ PanelDesign muffuletta()
         juce::Path p;
         switch (which)
         {
-            case 0: // JHS
-                print (g, "JHS", font ("DIN Condensed", s * 1.7f), ink, { c.x - s * 1.4f, c.y - s, s * 2.8f, s * 2.0f });
+            case 0: // the op-amp (Siamese Dream) slot: a tall, thin-lined heart with a little stem at the tip
+            {
+                p.startNewSubPath (c.x, c.y + s * 1.25f);
+                p.cubicTo (c.x + s * 0.3f, c.y + s * 0.6f, c.x + s * 1.05f, c.y + s * 0.1f, c.x + s * 0.95f, c.y - s * 0.6f);
+                p.cubicTo (c.x + s * 0.85f, c.y - s * 1.2f, c.x + s * 0.1f, c.y - s * 1.15f, c.x, c.y - s * 0.5f);
+                p.cubicTo (c.x - s * 0.1f, c.y - s * 1.15f, c.x - s * 0.85f, c.y - s * 1.2f, c.x - s * 0.95f, c.y - s * 0.6f);
+                p.cubicTo (c.x - s * 1.05f, c.y + s * 0.1f, c.x - s * 0.3f, c.y + s * 0.6f, c.x, c.y + s * 1.25f);
+                p.quadraticTo (c.x + s * 0.05f, c.y + s * 1.5f, c.x - s * 0.15f, c.y + s * 1.7f);
+                g.strokePath (p, juce::PathStrokeType (stroke * 0.85f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
                 return;
+            }
             case 1: // ram's head: a curled horn and a little face
             {
                 for (int i = 0; i <= 40; ++i)
@@ -1493,8 +1595,7 @@ PanelDesign muffuletta()
         for (int i = 0; i < 6; ++i)
         {
             const auto a = juce::degreesToRadians (90.0f + 36.0f * (float) i);
-            const auto rr = i == 0 ? 48.0f : 45.0f;
-            icon (g, i, mode + Pt (std::sin (a), -std::cos (a)) * rr, i == 0 ? 6.5f : 6.0f, 1.4f);
+            icon (g, i, mode + Pt (std::sin (a), -std::cos (a)) * 45.0f, 6.0f, 1.4f);
         }
 
         // steam
@@ -1521,7 +1622,7 @@ PanelDesign muffuletta()
             auto domeAt = [] (float xx) { return 285.5f + 0.0055f * (xx - 120.0f) * (xx - 120.0f); };
             g.drawLine (x, domeAt (x) + 9.0f, x + 5.0f, domeAt (x + 5.0f) + 3.0f, 1.3f);
         }
-        const int order[] { 3, 4, 1, 5, 0, 2 }; // as drawn in the photo: pi, star, ram, cannon, JHS, triangle
+        const int order[] { 3, 4, 1, 5, 0, 2 }; // as drawn in the photo: pi, star, ram, cannon, heart (JHS on the real one), triangle
         for (int i = 0; i < 6; ++i)
             icon (g, order[i], { 74.0f + 19.0f * (float) i, 309.0f }, 4.2f, 1.1f);
         for (float y : { 316.0f, 320.0f })
@@ -1540,7 +1641,180 @@ PanelDesign muffuletta()
     return d;
 }
 
+//==============================================================================
+/** Klon Centaur (gold), from the user's photo (2026-12-14): mustard-gold box, three oxblood
+    knobs, oxblood serif lettering, the centaur line drawing. Drawn in the photo's pixels scaled
+    by 0.36: X = (x - 380) * 0.36, Y = (y - 120) * 0.36. */
+static PanelDesign klonCentaur()
+{
+    static const juce::Colour ink (0xff7a2618);
+    PanelDesign d;
+    d.width = 400;
+    d.height = 302;
+    d.at = { { 65, 74 }, { 198, 74 }, { 331, 74 } }; // Gain, Treble, Output
+    d.bypassAt = { 263, 247 };
+    d.ledAt = Pt (28, 120);
+    d.ledCaption = false;
+    d.screws = false;
+    d.knobStyle = PanelDesign::KnobStyle::klon;
+    d.knobDiameter = 58.0f;
+    d.printKnobLabels = false;
+    d.labelColour = ink;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        // matte powder coat: a faint speckle
+        juce::Random rng (1994);
+        for (int i = 0; i < 1400; ++i)
+        {
+            g.setColour ((i % 3 == 0 ? juce::Colours::white : juce::Colours::black).withAlpha (0.03f + 0.03f * rng.nextFloat()));
+            g.fillRect (body.getX() + rng.nextFloat() * body.getWidth(), body.getY() + rng.nextFloat() * body.getHeight(), 1.0f, 1.0f);
+        }
+        const auto serif = juce::Font (juce::FontOptions ("Baskerville", 15.0f, juce::Font::plain)).withExtraKerningFactor (0.08f);
+        print (g, "GAIN", serif, ink, { 25, 113, 80, 16 });
+        print (g, "TREBLE", serif, ink, { 148, 113, 100, 16 });
+        print (g, "OUTPUT", serif, ink, { 281, 113, 100, 16 });
+        print (g, "CENTAUR", juce::Font (juce::FontOptions ("Baskerville", 14.0f, juce::Font::plain)).withExtraKerningFactor (0.06f),
+               ink, { 291, 240, 80, 16 }, juce::Justification::centredLeft);
+        print (g, "TM", juce::Font (juce::FontOptions ("Baskerville", 5.0f, juce::Font::plain)), ink, { 366, 248, 9, 6 });
+
+        // the centaur, in the photo's coordinates
+        juce::Path c;
+        auto stroke = [&c] (std::initializer_list<float> pts)
+        {
+            auto it = pts.begin();
+            c.startNewSubPath (it[0], it[1]);
+            for (size_t i = 2; i + 1 < pts.size(); i += 2)
+                c.lineTo (it[i], it[i + 1]);
+        };
+        auto curve = [&c] (float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+        {
+            c.startNewSubPath (x0, y0);
+            c.cubicTo (x1, y1, x2, y2, x3, y3);
+        };
+        // sword: a long leaf blade, a cross-guard and the fist
+        curve (503, 646, 535, 628, 570, 619, 598, 615);
+        curve (503, 646, 540, 640, 572, 630, 598, 624);
+        stroke ({ 597, 604, 603, 633 });
+        c.addEllipse (600, 607, 13, 14);
+        // sword arm: fist, forearm down to the elbow, up to the shoulder
+        curve (611, 617, 625, 636, 640, 652, 655, 655);
+        curve (655, 655, 672, 655, 690, 648, 706, 643);
+        curve (613, 625, 626, 646, 640, 664, 658, 666);
+        curve (658, 666, 678, 664, 694, 660, 708, 656);
+        // head, beard and neck
+        c.addEllipse (722, 590, 26, 32);
+        curve (726, 612, 730, 626, 742, 628, 746, 614);
+        stroke ({ 730, 624, 728, 640 });
+        stroke ({ 742, 626, 746, 640 });
+        // pointing arm, out to the right
+        curve (750, 640, 800, 637, 860, 640, 912, 646);
+        curve (762, 655, 810, 651, 860, 652, 902, 653);
+        stroke ({ 902, 653, 916, 647, 912, 646 });
+        // shoulders and torso, down into the horse's chest
+        curve (706, 643, 716, 640, 728, 640, 750, 640);
+        curve (708, 656, 712, 680, 724, 705, 728, 735);
+        curve (762, 655, 760, 684, 756, 708, 770, 742);
+        stroke ({ 735, 668, 742, 684, 754, 676 });
+        // horse: back, rump, tail
+        curve (728, 735, 700, 738, 650, 742, 606, 772);
+        curve (606, 772, 575, 786, 552, 815, 556, 860);
+        curve (566, 790, 548, 820, 560, 850, 576, 866);
+        // chest and belly
+        curve (770, 742, 790, 750, 802, 760, 806, 778);
+        curve (642, 820, 690, 814, 745, 815, 784, 806);
+        // hind legs (planted, under the rump)
+        curve (606, 772, 596, 800, 604, 818, 622, 828);
+        stroke ({ 622, 828, 640, 868, 618, 892, 600, 896 });
+        stroke ({ 642, 820, 660, 862, 640, 888 });
+        stroke ({ 662, 820, 690, 856, 722, 878, 738, 896, 716, 898 });
+        stroke ({ 690, 818, 712, 850, 740, 870 });
+        // front legs (rearing, to the right)
+        stroke ({ 784, 806, 806, 808, 838, 786, 862, 818, 852, 830 });
+        stroke ({ 806, 778, 832, 772, 870, 798 });
+        stroke ({ 770, 812, 800, 846, 790, 860 });
+        stroke ({ 760, 810, 772, 836, 780, 850 });
+
+        g.setColour (ink);
+        g.strokePath (c, juce::PathStrokeType (4.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+                      juce::AffineTransform::translation (-380.0f, -120.0f).scaled (0.36f));
+    };
+    return d;
+}
+
+//==============================================================================
+/** Montreal Assembly Count to 5, from the user's photo: plain sky-blue box, four white fluted
+    knobs down the left with their names printed beside them, the M / Q / E mini toggles and the
+    RGB LED on the right, soft switch bottom left, bypass bottom right. The four small knobs (the
+    Q-held layers) and their names are additions: the real pedal reaches them by holding Q. */
+static PanelDesign countTo5()
+{
+    static const juce::Colour ink (0xff0e1013);
+    PanelDesign d;
+    d.width = 250;
+    d.height = 410;
+    d.at = {
+        { 47, 56 },   // Mix
+        { 47, 117 },  // Dir 1
+        { 47, 179 },  // Len B / Len S / Dir 2
+        { 47, 243 },  // Fbk / Rand / Dir 3
+        { 147, 153 }, // M (the switch draws its lever 15 px left of this point)
+        { 179, 153 }, // Q
+        { 212, 153 }, // E
+        { 52, 364 },  // Soft footswitch
+        { 142, 254 }, // Filter / Tempo
+        { 204, 254 }, // LFO / Variance
+        { 142, 300 }, // Depth / Heads
+        { 204, 300 }, // Distance
+    };
+    d.knobDiameters = { 0, 0, 0, 0, 0, 0, 0, 0, 25, 25, 25, 25 };
+    d.bypassAt = { 178, 364 };
+    d.ledAt = Pt (164, 214);
+    d.ledCaption = false;
+    d.screws = false;
+    d.knobStyle = PanelDesign::KnobStyle::whiteScallop;
+    d.knobDiameter = 44.0f;
+    d.printKnobLabels = false;
+    d.printSwitchLabels = false;
+    d.labelColour = ink;
+    d.art = [] (juce::Graphics& g, Rect)
+    {
+        const auto big = font ("Helvetica Neue", 14.5f);
+        auto lines = [&] (Pt knob, std::initializer_list<const char*> names)
+        {
+            const auto n = (float) names.size();
+            float y = knob.y - 7.0f * (n - 1.0f) - 4.0f;
+            for (auto* name : names)
+            {
+                print (g, name, big, ink, { knob.x + 25.0f, y - 7.0f, 60.0f, 15.0f }, juce::Justification::centredLeft);
+                y += 14.0f;
+            }
+        };
+        lines ({ 47, 56 }, { "MIX" });
+        lines ({ 47, 117 }, { "DIR 1" });
+        lines ({ 47, 179 }, { "LEN B", "LEN S", "DIR 2" });
+        lines ({ 47, 243 }, { "FBK", "RAND", "DIR 3" });
+        for (auto [name, x] : { std::pair { "M", 132.0f }, std::pair { "Q", 164.0f }, std::pair { "E", 197.0f } })
+            print (g, name, big, ink, { x - 10.0f, 118.0f, 20.0f, 15.0f });
+
+        // the added Q-layer knobs: small print, Mode 1 name over Mode 3 name
+        const auto small = font ("Helvetica Neue", 7.5f);
+        for (auto [c, top, bottom] : { std::tuple { Pt (142, 254), "FILTER", "TEMPO" }, std::tuple { Pt (204, 254), "LFO", "VARIANCE" },
+                                       std::tuple { Pt (142, 300), "DEPTH", "HEADS" }, std::tuple { Pt (204, 300), "DISTANCE", "" } })
+        {
+            print (g, top, small, ink.withAlpha (0.8f), { c.x - 30.0f, c.y + 13.0f, 60.0f, 9.0f });
+            print (g, bottom, small, ink.withAlpha (0.8f), { c.x - 30.0f, c.y + 21.0f, 60.0f, 9.0f });
+        }
+    };
+    return d;
+}
+
 #include "EHXModulationPanels.inc"
+#include "EQDPanels.inc"
+#include "DigiTechPanels.inc"
+#include "ChaseBlissPanels.inc"
+#include "FenderPanels.inc"
+#include "TKOGPanels.inc"
+#include "SSBSPanels.inc"
 
 const PanelDesign* findPanelDesign (const juce::String& pedalId)
 {
@@ -1563,13 +1837,24 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "zvexfuzzfactory", fuzzFactory() },
         { "zvexfuzzfactory7", fuzzFactory7() },
         { "bossod3", bossOD3() },
+        { "bosshm2", bossHM2W() },
         { "tkogoxforddrive", oxfordDrive() },
         { "ehxdeluxememoryman", memoryMan() },
         { "ehxsmallstone", smallStone() },
         { "ehxsmallclone", smallClone() },
         { "ehxbadstone", badStone() },
         { "ehxechoflanger", echoflanger() },
+        { "ehxdoublemuff", doubleMuff() },
+        { "mtlasmcountto5", countTo5() },
         { "jhsmuffuletta", muffuletta() },
+        { "kloncentaur", klonCentaur() },
+        { "fendergodzilla", fenderGodzilla() },
+        { "tkogeq201", tkogEQ201() },
+        { "eqdrainbowmachine", rainbowMachine() },
+        { "digitechwhammy", digitechWhammy() },
+        { "chaseblissmood", chaseBlissMood() },
+        { "ehxmicrosynth", microSynth() },
+        { "ssbsmini", ssbsMini() },
     };
     const auto it = designs.find (pedalId);
     return it != designs.end() ? &it->second : nullptr;

@@ -11,9 +11,15 @@
 #include "Pedals/DeviEverShoegazer.h"
 #include "Pedals/ZvexFuzzFactory.h"
 #include "Pedals/BossOD3.h"
+#include "Pedals/BossHM2.h"
 #include "Pedals/IbanezDE7.h"
 #include "Pedals/JHSMuffuletta.h"
+#include "Pedals/EHXDoubleMuff.h"
 #include "Pedals/OxfordDrive.h"
+#include "Pedals/KlonCentaur.h"
+#include "Pedals/FenderGodzilla.h"
+#include "Pedals/TKOGEQ201.h"
+#include "Pedals/SmallsoundBigsoundMini.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -429,7 +435,7 @@ static void classicPedalTests()
     std::cout << "Roger Mayer, Sola Sound, Marshall, Bixonic\n";
     const juce::StringArray ids { "rogermayeraxisfuzz", "rogermayeroctavia", "solasoundmk4hybrid",
                                   "marshallguvnor", "marshallbluesbreaker", "bixonicexpandora", "devievershoegazer", "ibanezde7",
-                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive" };
+                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive", "ehxdoublemuff", "kloncentaur", "bosshm2", "fendergodzilla", "ssbsmini" };
     const auto dryPluck = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 2.0, [] (int i) { return pluck (i); });
     const auto dryRms = rmsOf (dryPluck, 0, 0, dryPluck.getNumSamples());
 
@@ -489,6 +495,8 @@ static void classicPedalTests()
         show ("Fuzz Factory", ff.model (0).operatingPoint());
         pe::BossOD3 od3; od3.prepare (48000.0, 512, 2);
         show ("OD-3", od3.model (0).operatingPoint());
+        pe::BossHM2 hm2; hm2.prepare (48000.0, 512, 2);
+        show ("HM-2", hm2.model (0).operatingPoint());
         pe::SolaSoundToneBender tb; tb.prepare (48000.0, 512, 2);
         const auto op = tb.model (0).operatingPoint();
         show ("Tone Bender", op);
@@ -1210,6 +1218,135 @@ static void muffulettaTests()
     }
 }
 
+static void doubleMuffTests()
+{
+    std::cout << "EHX Double Muff\n";
+    using K = pe::dmuff::Model::Knob;
+    const juce::String id = "ehxdoublemuff";
+    auto withMode = [&] (bool dbl) { auto k = defaultsFor (id); k[K::doubleMode] = dbl ? 1.0f : 0.0f; return k; };
+
+    {
+        pe::EHXDoubleMuff p; p.prepare (48000.0, 512, 2);
+        juce::String line = "        bias:";
+        bool ok = true;
+        for (auto& [n, v] : p.model (0).operatingPoint())
+        {
+            line << "  " << n << " " << juce::String (v, 2);
+            if (n.endsWith ("Q2 C")) ok &= v > 3.0 && v < 8.0;
+            if (n.endsWith ("Q1 C")) ok &= v > 1.0 && v < 3.0;
+        }
+        std::cout << line << "\n";
+        check (ok, "Double Muff: Q1 collectors 1-3 V, Q2 collectors 3-8 V (GGG chart: 1.7 / 5.4 V)");
+    }
+
+    const auto dryPluck = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 2.0, [] (int i) { return pluck (i); });
+    const auto dryRms = rmsOf (dryPluck, 0, 0, dryPluck.getNumSamples());
+    std::array<juce::AudioBuffer<float>, 2> outs;
+    for (int m = 0; m < 2; ++m)
+    {
+        const juce::String nm = m == 1 ? "Double" : "Single";
+        const auto k = withMode (m == 1);
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        const auto o = runPedal (id, k, 2.0, [] (int i) { return pluck (i); });
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+        outs[(size_t) m] = o;
+        const auto db = juce::Decibels::gainToDecibels (rmsOf (o, 0, 4800, o.getNumSamples()) / dryRms);
+        check (allFiniteIn (o) && db > -12.0f && db < 12.0f, "Double Muff " + nm + ": default level " + juce::String (db, 1) + " dB re dry");
+        check (ms < 800.0, "Double Muff " + nm + ": CPU, 2 s stereo took " + juce::String (ms, 0) + " ms");
+
+        auto kk = k;
+        kk[K::muff1] = 0.3f; const auto lo = sineGainDb (id, kk, 440.0, 0.0002f);
+        kk[K::muff1] = 1.0f; const auto hi = sineGainDb (id, kk, 440.0, 0.0002f);
+        check (hi - lo > 10.0f, "Double Muff " + nm + ": Muff 1 raises the output (" + juce::String (lo, 1) + " -> " + juce::String (hi, 1) + " dB)");
+
+        juce::String line = "        " + nm + " small-signal response (dB re 1 kHz):";
+        const auto ref = sineGainDb (id, k, 1000.0, 0.00005f);
+        for (double hz : { 50.0, 100.0, 250.0, 500.0, 2000.0, 5000.0 })
+            line << "  " << juce::String ((int) hz) << " Hz " << juce::String (sineGainDb (id, k, hz, 0.00005f) - ref, 1);
+        std::cout << line << "  | 1 kHz gain " << juce::String (ref, 1) << " dB\n";
+
+        const auto silent = runPedal (id, k, 0.5, [] (int) { return 0.0f; });
+        const auto idle = rmsOf (silent, 0, 0, silent.getNumSamples());
+        check (idle < 1e-3f, "Double Muff " + nm + ": quiet with no input (" + juce::String (juce::Decibels::gainToDecibels (idle, -200.0f), 1) + " dBFS)");
+    }
+    {
+        // Muff 2 only matters in Double mode, where more of it drives the second Muff harder
+        auto k = withMode (false);
+        k[K::muff2] = 0.1f; const auto a = sineGainDb (id, k, 440.0, 0.0002f);
+        k[K::muff2] = 1.0f; const auto b = sineGainDb (id, k, 440.0, 0.0002f);
+        check (std::abs (a - b) < 0.05f, "Double Muff Single: Muff 2 does nothing (" + juce::String (a, 2) + " vs " + juce::String (b, 2) + " dB)");
+        k = withMode (true);
+        k[K::muff2] = 0.1f; const auto c = sineGainDb (id, k, 440.0, 0.00002f);
+        k[K::muff2] = 0.6f; const auto d = sineGainDb (id, k, 440.0, 0.00002f);
+        check (d - c > 6.0f, "Double Muff Double: Muff 2 drives the second Muff harder (" + juce::String (c, 1) + " -> " + juce::String (d, 1) + " dB)");
+
+        // the second Muff loads MUFF 2's wiper (its input is held near virtual ground), so Double adds
+        // ~12 dB of small-signal gain, and clips a second time
+        const auto single = sineGainDb (id, withMode (false), 440.0, 0.00002f);
+        const auto dbl = sineGainDb (id, withMode (true), 440.0, 0.00002f);
+        check (dbl - single > 8.0f, "Double Muff: Double has more gain than Single (" + juce::String (single, 1) + " vs " + juce::String (dbl, 1) + " dB, small signal)");
+        auto thd = [&] (bool d)
+        {
+            const auto o = runPedal (id, withMode (d), 0.6, [] (int i) { return 0.01f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 48000.0); });
+            const auto f = toneMagnitude (o, 0, 220.0, 14400, 28800);
+            const auto all = rmsOf (o, 0, 14400, 28800) * std::sqrt (2.0);
+            return juce::Decibels::gainToDecibels ((float) (std::sqrt (std::max (0.0, all * all - f * f)) / f), -200.0f);
+        };
+        const auto ts = thd (false), td = thd (true);
+        check (td > ts + 3.0f, "Double Muff: Double distorts more (harmonics re fundamental " + juce::String (ts, 1) + " -> " + juce::String (td, 1) + " dB, 10 mV 220 Hz)");
+    }
+    {
+        auto pedal = pe::getPedalTypes()[(size_t) pe::findPedalType (id)].create();
+        pedal->prepare (48000.0, 512, 2);
+        juce::AudioBuffer<float> buf (2, 512);
+        bool ok = true;
+        for (int blk = 0; blk < 300; ++blk)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                const auto v = 0.4f * (float) std::sin (0.05 * (blk * 512 + i));
+                buf.setSample (0, i, v); buf.setSample (1, i, v);
+            }
+            pedal->process (juce::dsp::AudioBlock<float> (buf), withMode ((blk / 25) % 2 == 0));
+            ok &= allFiniteIn (buf);
+        }
+        check (ok, "Double Muff: flipping Single/Double while playing stays finite");
+    }
+    // oversampling: CPU and aliasing (non-harmonic energy on a loud high E, Double, both knobs up)
+    for (int stages : { 2, 1, 0 })
+    {
+        const double fs = 44100.0;
+        pe::EHXDoubleMuff pedal;
+        pedal.setOversamplingStages (stages);
+        pedal.prepare (fs, 512, 2);
+        auto k = withMode (true);
+        k[K::muff1] = 0.75f; k[K::muff2] = 1.0f;
+        const auto f0 = 1318.5;
+        const int n = (int) (2.0 * fs);
+        juce::AudioBuffer<float> b (2, n);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto v = 0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * f0 * i / fs);
+            b.setSample (0, i, v); b.setSample (1, i, v);
+        }
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        for (int pos = 0; pos < n; pos += 512)
+        {
+            juce::dsp::AudioBlock<float> blk (b);
+            pedal.process (blk.getSubBlock ((size_t) pos, (size_t) juce::jmin (512, n - pos)), k);
+        }
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+        double total = 0.0, harmonics = 0.0;
+        const int a = (int) fs, e = n;
+        for (int i = a; i < e; ++i) total += juce::square ((double) b.getSample (0, i));
+        total /= (double) (e - a);
+        for (int h = 1; h * f0 < fs * 0.5; ++h)
+            harmonics += juce::square (toneMagnitude (b, 0, h * f0, a, e, fs)) * 0.5;
+        std::cout << "        " << (1 << stages) << "x: " << juce::String (ms / 20.0, 1) << "% of a core (mono), high E non-harmonic energy "
+                  << juce::String (10.0 * std::log10 (std::max (1e-30, total - harmonics) / total), 1) << " dB re the output\n";
+    }
+}
+
 static void od3Tests()
 {
     std::cout << "Boss OD-3\n";
@@ -1275,6 +1412,101 @@ static void od3Tests()
             p.process (blk.getSubBlock (s, std::min ((size_t) 512, (size_t) b.getNumSamples() - s)), k);
         const auto& c = p.model (0).circuit();
         check (c.statFailures == 0, "OD-3: solver converges on a hot pluck at full Drive (" + juce::String (c.statFallbacks) + " fallbacks, "
+               + juce::String (c.statFailures) + " failures, " + juce::String ((double) c.statIterations / (double) std::max (1LL, c.statSolves), 2) + " iterations/sample)");
+    }
+}
+
+#include "HM2Tests.inc"
+#include "GodzillaTests.inc"
+#include "SSBSMiniTests.inc"
+#include "EQ201Tests.inc"
+
+static void klonTests()
+{
+    std::cout << "Klon Centaur\n";
+    using K = pe::klon::Model::Knob;
+    const juce::String id = "kloncentaur";
+    {
+        pe::KlonCentaur p; p.prepare (48000.0, 512, 2);
+        juce::String line = "        bias:";
+        for (auto& [n, v] : p.model (0).operatingPoint()) line << "  " << n << " " << juce::String (v, 2) << " V";
+        std::cout << line << "\n";
+    }
+    // Gain: more gain, and the clean share falls as it turns up (small signal, 1 kHz)
+    {
+        auto k = defaultsFor (id);
+        juce::String line = "        small-signal gain at 1 kHz by Gain (dB):";
+        float lo = 0, hi = 0;
+        for (float g : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+        {
+            k[K::gain] = g;
+            const auto db = sineGainDb (id, k, 1000.0, 0.0005f);
+            line << "  " << juce::String (g * 10.0f, 1) << ": " << juce::String (db, 1);
+            if (g == 0.0f) lo = db;
+            if (g == 1.0f) hi = db;
+        }
+        std::cout << line << "\n";
+        check (hi - lo > 15.0f, "Centaur: Gain adds gain (" + juce::String (lo, 1) + " -> " + juce::String (hi, 1) + " dB)");
+    }
+    // Clean at Gain 0 even when hit hard (the 18 V summing/tone stages), clips at Gain 10
+    {
+        auto k = defaultsFor (id);
+        k[K::gain] = 0.0f;
+        const auto q0 = sineGainDb (id, k, 440.0, 0.002f), l0 = sineGainDb (id, k, 440.0, 0.3f);
+        k[K::gain] = 1.0f;
+        const auto q1 = sineGainDb (id, k, 440.0, 0.002f), l1 = sineGainDb (id, k, 440.0, 0.3f);
+        check (q0 - l0 < 3.0f, "Centaur: near-clean at Gain 0 (gain " + juce::String (q0, 1) + " dB quiet, " + juce::String (l0, 1) + " dB loud)");
+        check (q1 - l1 > 10.0f, "Centaur: clips at Gain 10 (gain " + juce::String (q1, 1) + " dB quiet, " + juce::String (l1, 1) + " dB loud)");
+    }
+    // Treble: up is brighter
+    {
+        auto k = defaultsFor (id);
+        auto tilt = [&] (float t) { k[K::treble] = t; return sineGainDb (id, k, 5000.0, 0.0005f) - sineGainDb (id, k, 500.0, 0.0005f); };
+        const auto dark = tilt (0.0f), mid = tilt (0.5f), bright = tilt (1.0f);
+        check (bright - dark > 10.0f && mid > dark && mid < bright, "Centaur: Treble up is brighter (5 kHz re 500 Hz: " + juce::String (dark, 1) + ", " + juce::String (mid, 1) + ", " + juce::String (bright, 1) + " dB)");
+    }
+    // Output: silent at zero, a big boost at full
+    {
+        auto k = defaultsFor (id);
+        k[K::gain] = 0.0f;
+        k[K::output] = 0.0f; const auto off = sineGainDb (id, k, 440.0, 0.05f);
+        k[K::output] = 1.0f; const auto full = sineGainDb (id, k, 440.0, 0.05f);
+        check (off < -45.0f && full > 6.0f, "Centaur: Output 0 = silent, Output 10 = boost at Gain 0 (" + juce::String (off, 1) + ", " + juce::String (full, 1) + " dB)");
+    }
+    // Frequency response, small signal
+    for (float g : { 0.0f, 0.5f, 1.0f })
+    {
+        auto k = defaultsFor (id);
+        k[K::gain] = g;
+        juce::String line = "        response, Gain " + juce::String (g * 10.0f, 0) + ", Treble 5 (dB):";
+        for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0 })
+            line << "  " << juce::String (f, 0) << " " << juce::String (sineGainDb (id, k, f, 0.0005f), 1);
+        std::cout << line << "\n";
+    }
+    // IC2A's 27 V of swing: it stays clean on a hot note at Gain 0, full Output
+    {
+        pe::klon::Model m; m.prepare (192000.0);
+        auto k = defaultsFor (id); k[K::gain] = 0.0f; k[K::output] = 1.0f;
+        m.setControls (k); m.reset();
+        double lo = 1e9, hi = -1e9;
+        for (int i = 0; i < 192000; ++i)
+        {
+            m.process (0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 192000.0));
+            if (i > 96000) { lo = std::min (lo, m.ic2aOut()); hi = std::max (hi, m.ic2aOut()); }
+        }
+        check (lo > -7.4 && hi < 16.4, "Centaur: IC2A has headroom for a 0.5 V note at Gain 0 (swings " + juce::String (lo, 2) + " to " + juce::String (hi, 2) + " V)");
+    }
+    // the solver keeps up: no failed samples on a hot pluck at full gain
+    {
+        pe::KlonCentaur p; p.prepare (48000.0, 512, 1);
+        auto k = defaultsFor (id); k[K::gain] = 1.0f;
+        juce::AudioBuffer<float> b (1, 48000);
+        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 4.0f * pluck (i));
+        juce::dsp::AudioBlock<float> blk (b);
+        for (size_t s = 0; s < (size_t) b.getNumSamples(); s += 512)
+            p.process (blk.getSubBlock (s, std::min ((size_t) 512, (size_t) b.getNumSamples() - s)), k);
+        const auto& c = p.model (0).circuit();
+        check (c.statFailures == 0 && allFiniteIn (b), "Centaur: solver converges on a hot pluck at full Gain (" + juce::String (c.statFallbacks) + " fallbacks, "
                + juce::String (c.statFailures) + " failures, " + juce::String ((double) c.statIterations / (double) std::max (1LL, c.statSolves), 2) + " iterations/sample)");
     }
 }
@@ -1398,6 +1630,11 @@ static void memoryManTests()
 }
 
 #include "EHXModulationTests.inc"
+#include "CountTo5Tests.inc"
+#include "RainbowMachineTests.inc"
+#include "WhammyTests.inc"
+#include "MoodTests.inc"
+#include "MicroSynthTests.inc"
 
 // Circuit::opAmp() inside negative feedback: the output must stay between its rails
 static void oxfordTests()
@@ -1585,6 +1822,36 @@ int main (int argc, char** argv)
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
+    if (argc >= 2 && juce::String (argv[1]) == "--whammy")
+    {
+        whammyTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--rainbow")
+    {
+        rainbowMachineTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--microsynth")
+    {
+        microSynthTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--mood")
+    {
+        moodTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--countto5")
+    {
+        countTo5Tests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 2 && juce::String (argv[1]) == "--dmm")
     {
         memoryManTests();
@@ -1721,9 +1988,46 @@ int main (int argc, char** argv)
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
+    if (argc >= 2 && juce::String (argv[1]) == "--doublemuff")
+    {
+        doubleMuffTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 2 && juce::String (argv[1]) == "--oxford")
     {
         oxfordTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--eq201")
+    {
+        eq201Tests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--mini")
+    {
+        ssbsMiniTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--godzilla")
+    {
+        godzillaTests();
+    microSynthTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--klon")
+    {
+        klonTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--hm2")
+    {
+        hm2Tests();
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
@@ -1984,7 +2288,13 @@ int main (int argc, char** argv)
     ehxModulationTests();
     memoryManTests();
     muffulettaTests();
+    doubleMuffTests();
     oxfordTests();
+    klonTests();
+    hm2Tests();
+    godzillaTests();
+    eq201Tests();
+    ssbsMiniTests();
     opAmpRailTests();
 
     {

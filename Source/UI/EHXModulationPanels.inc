@@ -1,5 +1,5 @@
 // Front panels for the Small Stone, Small Clone, Bad Stone and Echoflanger, from the user's
-// photos (2026-12-13). Included by PedalPanels.cpp, inside namespace pe, after its helpers.
+// photos (2026-12-13), and the Double Muff (2026-12-14), which shares the Bad Stone's Nano box. Included by PedalPanels.cpp, inside namespace pe, after its helpers.
 
 //==============================================================================
 namespace ehxpanels
@@ -227,6 +227,91 @@ static PanelDesign badStone()
 }
 
 //==============================================================================
+/** Double Muff (Nano), from the user's photo: hammered silver, a black plate with a thin white
+    border, MUFF 1 / MUFF 2 smooth black knobs, the SINGLE/DOUBLE mini toggle, the red field with
+    "DOUBLE MUFF" in white block letters, red LED, and the EH nano badge at the foot.
+    Photo pixels: X = (x - 452) * 0.3276, Y = (y - 190) * 0.3276. */
+static PanelDesign doubleMuff()
+{
+    static const juce::Colour black (0xff141414), white (0xfff2f2f0), red (0xffe23a2a);
+    PanelDesign d;
+    d.width = 228;
+    d.height = 414;
+    d.at = { { 58, 92 }, { 165, 94 }, { 111, 171 } }; // Muff 1, Muff 2, Single/Double
+    d.bypassAt = { 111, 292 };
+    d.ledAt = Pt (56, 290);
+    d.ledCaption = false;
+    d.screws = false;
+    d.knobStyle = PanelDesign::KnobStyle::smoothBlack;
+    d.knobDiameter = 70.0f;
+    d.switchStyle = PanelDesign::SwitchStyle::batHorizontal;
+    d.switchOnLeft = false; // Double (the "on" position) is on the right
+    d.printKnobLabels = false;
+    d.printSwitchLabels = false;
+    d.labelColour = white;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        ehxpanels::speckle (g, body, 2010, 2600, 0.09f); // hammered finish
+
+        // black plate, its thin white border
+        g.setColour (black);
+        g.fillRoundedRectangle (7.0f, 8.0f, 214.0f, 332.0f, 9.0f);
+        g.setColour (white);
+        g.drawRoundedRectangle (12.0f, 13.0f, 204.0f, 322.0f, 6.0f, 1.4f);
+
+        // red field: its top steps up under DOUBLE, outlined in white
+        juce::Path field;
+        field.startNewSubPath (19, 197);
+        field.lineTo (86, 197);
+        field.lineTo (86, 188);
+        field.lineTo (201, 188);
+        field.lineTo (201, 329);
+        field.lineTo (19, 329);
+        field.closeSubPath();
+        g.setColour (red);
+        g.fillPath (field);
+        g.setColour (white);
+        g.strokePath (field, juce::PathStrokeType (1.3f));
+
+        // AMP / INPUT sit in gaps in the white border
+        g.setColour (black);
+        g.fillRect (Rect (9, 194, 7, 30));
+        g.fillRect (Rect (212, 192, 7, 38));
+        printRotated (g, "AMP", font ("Avenir Next", 8.5f), white, { -1, 203, 26, 11 }, -90.0f);
+        printRotated (g, "INPUT", font ("Avenir Next", 8.5f), white, { 197, 205, 30, 11 }, -90.0f);
+
+        // DOUBLE, then MUFF with its black block shadow down and to the left
+        const auto block = juce::Font (juce::FontOptions ("Arial Black", 40.0f, juce::Font::plain));
+        ehxpanels::fillWord (g, "DOUBLE", block, { 95, 191, 97, 14 }, white, black, 2.4f);
+        for (float t = 1.0f; t <= 6.0f; t += 1.0f) // extruded block shadow
+            ehxpanels::fillWord (g, "MUFF", block, { 32 - t, 206 + 1.1f * t, 168, 52 }, black, black, 2.0f);
+        ehxpanels::fillWord (g, "MUFF", block, { 32, 206, 168, 52 }, white, black, 2.0f);
+
+        const auto label = juce::Font (juce::FontOptions ("Avenir Next", 12.5f, juce::Font::bold));
+        print (g, "MUFF 1", label, white, { 27, 47, 70, 14 });
+        print (g, "MUFF 2", label, white, { 127, 47, 70, 14 });
+        print (g, "SINGLE", label, white, { 30, 165, 60, 14 }, juce::Justification::centredRight);
+        print (g, "DOUBLE", label, white, { 132, 165, 70, 14 }, juce::Justification::centredLeft);
+        // 9V and the centre-negative symbol
+        print (g, "9V", font ("Avenir Next", 10.0f), white, { 89, 27, 18, 12 }, juce::Justification::centredRight);
+        g.setColour (white);
+        g.drawEllipse (Rect (109, 28, 10, 10), 1.3f);
+        g.fillRect (Rect (111.5f, 32.4f, 5.0f, 1.3f));
+        print (g, "+", font ("Avenir Next", 10.0f), white, { 119, 26, 8, 12 });
+
+        // EH nano badge and MADE IN NYC, USA on the bare metal
+        g.setColour (black);
+        g.fillRect (Rect (45, 366, 121, 25));
+        g.setColour (white);
+        g.fillRect (Rect (47.5f, 368.5f, 30, 20));
+        ehxpanels::fillWord (g, "EH", juce::Font (juce::FontOptions ("Arial Black", 20.0f, juce::Font::plain)), { 50, 371, 25, 15 }, black);
+        ehxpanels::fillWord (g, "nano", juce::Font (juce::FontOptions ("Arial Rounded MT Bold", 24.0f, juce::Font::plain)), { 84, 369, 76, 17 }, white);
+        print (g, "MADE IN NYC, USA", font ("Avenir Next", 9.5f), black, { 44, 395, 130, 12 });
+    };
+    return d;
+}
+
+//==============================================================================
 /** Echoflanger EH-1311 (1977), from the user's photo, with the reissue's Chorus + Flange added to
     the Mode list. Drawn in the photo's (cropped) pixels, scaled by 0.41: X = (x + 20) * 0.41,
     Y = (y - 15) * 0.41. Knurled black knobs in printed rings, a chrome-capped Tune, the black
@@ -357,6 +442,156 @@ static PanelDesign echoflanger()
                              { 22, 728, 300, 34 }, ink);
         print (g, juce::String (juce::CharPointer_UTF8 ("MADE IN NEW YORK CITY \xc2\xb7 U.S.A.")), font ("Helvetica Neue", 19.0f), ink, { 398, 738, 290, 24 },
                juce::Justification::centredLeft);
+    };
+    return d;
+}
+
+//==============================================================================
+/** Micro Synthesizer, the XO reissue, from the user's photo (2026-12-14): a white-rimmed black
+    box. Ten slide pots with white pill caps sit in white-ruled sections (TRIGGER | VOICE MIX |
+    ATTACK DELAY | FILTER SWEEP), each with its name printed sideways and a ladder of white lines
+    behind it. Purple stripe blocks frame the outlined MICRO / solid SYNTH logo, with the
+    electro-harmonix script and the LED above the centre footswitch. Photo pixels scaled by 0.6.
+    The internal GAIN TRIM sits bottom left as a trimpot so it can be set and automated. */
+static PanelDesign microSynth()
+{
+    static const juce::Colour black (0xff0c0c0d), white (0xfff2f2ef), purple (0xff5b3fae), lilac (0xff8466d8);
+    static const std::array<float, 10> xs { 51.6f, 88.8f, 127.8f, 166.8f, 205.8f, 244.2f, 283.2f, 322.8f, 361.8f, 400.2f };
+    constexpr float faderY = 123.3f, travel = 99.0f;
+    PanelDesign d;
+    d.width = 450;
+    d.height = 377;
+    for (auto x : xs)
+        d.at.push_back ({ x, faderY });
+    d.at.push_back ({ 40, 351 }); // Gain Trim (internal)
+    d.bypassAt = { 225.6f, 312.0f };
+    d.ledAt = Pt (227, 243);
+    d.ledCaption = false;
+    d.screws = false;
+    d.jacks = 0;
+    d.knobStyle = PanelDesign::KnobStyle::fader;
+    d.knobDiameter = 13.0f;
+    d.faderTravel = travel;
+    d.faderCapHeight = 22.0f;
+    d.faderCap = juce::Colour (0xfff4f4f1);
+    d.faderSlot = false;
+    d.knobStyles = std::vector<PanelDesign::KnobStyle> (10, PanelDesign::KnobStyle::fader);
+    d.knobStyles.push_back (PanelDesign::KnobStyle::trimmer);
+    d.knobDiameters = std::vector<float> (10, 13.0f);
+    d.knobDiameters.push_back (18.0f);
+    d.printKnobLabels = false;
+    d.labelColour = white;
+    d.art = [] (juce::Graphics& g, Rect body)
+    {
+        // white enclosure rim round a black panel
+        g.setColour (juce::Colour (0xffe4e4e1));
+        g.fillRoundedRectangle (body, 9.0f);
+        const auto panel = body.reduced (6.0f);
+        g.setColour (black);
+        g.fillRoundedRectangle (panel, 6.0f);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (panel.toNearestInt());
+
+        // power legend: 9V, then the centre-negative polarity mark
+        print (g, "9V", font ("Helvetica Neue", 7.5f), white, { 206, 20, 16, 10 }, juce::Justification::centredRight);
+        g.setColour (white);
+        g.drawEllipse (Rect (224, 21, 8, 8), 0.9f);
+        g.fillEllipse (Rect (226.5f, 23.5f, 3, 3));
+        print (g, "+", font ("Helvetica Neue", 8.0f), white, { 231, 19, 8, 11 });
+
+        // the ruled sections
+        const struct { float x0, x1; const char* title; } sections[] = {
+            { 10.8f, 61.8f, "" }, { 64.2f, 217.2f, "VOICE MIX" }, { 219.6f, 255.0f, "" }, { 258.0f, 439.8f, "FILTER SWEEP" } };
+        constexpr float top = 37.0f, bottom = 193.0f;
+        for (const auto& s : sections)
+        {
+            juce::Path box;
+            box.startNewSubPath (s.x0, bottom);
+            box.lineTo (s.x0, top);
+            box.lineTo (s.x1, top);
+            box.lineTo (s.x1, bottom);
+            g.setColour (white);
+            g.strokePath (box.createPathWithRoundedCorners (5.0f), juce::PathStrokeType (1.3f));
+            for (int i = 0; i <= 10; ++i)
+            {
+                const auto y = 73.8f + 9.9f * (float) i;
+                g.drawLine (s.x0 + 2.0f, y, s.x1 - 2.0f, y, 1.0f);
+            }
+            if (*s.title != 0)
+                print (g, s.title, font ("Helvetica Neue", 8.5f), white, { s.x0, 43, s.x1 - s.x0, 12 });
+        }
+        g.drawLine (panel.getX(), bottom, panel.getRight(), bottom, 1.3f);
+
+        // slots, then each name printed sideways on a black patch cut out of the ladder
+        const char* names[] = { "TRIGGER", "SUB OCTAVE", "GUITAR", "OCTAVE", "SQUARE WAVE", "ATTACK DELAY",
+                                "RESONANCE", "START FREQ", "STOP FREQ", "RATE" };
+        const auto nameFont = font ("Helvetica Neue", 7.4f);
+        for (size_t i = 0; i < xs.size(); ++i)
+        {
+            const auto x = xs[i];
+            const Rect slot (x - 3.6f, 63.0f, 7.2f, 121.0f);
+            g.setColour (juce::Colour (0xff000000));
+            g.fillRoundedRectangle (slot.expanded (1.6f), 3.0f);
+            g.setColour (juce::Colour (0xff3a3a3d));
+            g.drawRoundedRectangle (slot.expanded (1.6f), 3.0f, 0.8f);
+            g.setColour (juce::Colour (0xff17171a));
+            g.fillRoundedRectangle (slot.reduced (2.2f, 2.0f), 1.5f);
+
+            const auto w = juce::GlyphArrangement::getStringWidth (nameFont, names[i]) + 6.0f;
+            const Rect label (x - 14.4f - w * 0.5f, 117.0f, w, 10.0f); // laid flat, then turned
+            {
+                juce::Graphics::ScopedSaveState turn (g);
+                g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, label.getCentreX(), label.getCentreY()));
+                g.setColour (black);
+                g.fillRect (label);
+                print (g, names[i], nameFont, white, label);
+            }
+        }
+        // the 0 / 5 / 10 scale right of RATE
+        const auto nums = font ("Helvetica Neue", 7.5f);
+        for (auto [n, y] : { std::pair { "10", 73.8f }, std::pair { "5", 123.3f }, std::pair { "0", 172.8f } })
+        {
+            const Rect r (419.0f, y - 5.0f, 15.0f, 10.0f);
+            g.setColour (black);
+            g.fillRect (r);
+            print (g, n, nums, white, r);
+        }
+
+        // purple stripe blocks: thick-to-thin above the logo, thin-to-thick below it
+        auto stripes = [&] (float x0, float x1, int cells, float y0, bool thickFirst)
+        {
+            static const float t[] = { 7.5f, 5.6f, 4.2f, 3.1f, 2.2f, 1.4f };
+            constexpr float gap = 2.3f, cellGap = 3.0f;
+            const auto cw = (x1 - x0 - cellGap * (float) (cells - 1)) / (float) cells;
+            float y = y0;
+            for (int k = 0; k < 6; ++k)
+            {
+                const auto h = t[thickFirst ? k : 5 - k];
+                g.setGradientFill (juce::ColourGradient (lilac, x0, y, purple, x0, y + h, false));
+                for (int c = 0; c < cells; ++c)
+                    g.fillRect (Rect (x0 + (float) c * (cw + cellGap), y, cw, h));
+                y += h + gap;
+            }
+        };
+        stripes (31.0f, 222.0f, 5, 207.0f, true);
+        stripes (31.0f, 417.0f, 10, 290.0f, false);
+
+        // electro-harmonix script and the city line
+        ehxpanels::fillWord (g, "electro-harmonix", juce::Font (juce::FontOptions ("Baskerville", 30.0f, juce::Font::plain)),
+                             { 231, 210, 182, 19 }, white);
+        print (g, "NEW YORK CITY, USA", font ("Helvetica Neue", 9.5f, false), white, { 237, 238, 170, 12 });
+
+        // MICRO outlined, SYNTH solid
+        const auto logo = font ("Helvetica Neue", 40.0f);
+        ehxpanels::fillWord (g, "MICRO", logo, { 30, 256, 184, 31 }, black, white, 2.2f);
+        ehxpanels::fillWord (g, "SYNTH", logo, { 218, 256, 199, 31 }, white);
+
+        // jack legends down the sides
+        printRotated (g, "OUTPUT", font ("Helvetica Neue", 7.0f), white, { -10, 223, 46, 10 }, -90.0f);
+        printRotated (g, "INPUT", font ("Helvetica Neue", 7.0f), white, { 414, 223, 46, 10 }, 90.0f);
+
+        print (g, "GAIN TRIM", font ("Helvetica Neue", 7.0f), white.withAlpha (0.85f), { 54, 343, 70, 9 }, juce::Justification::centredLeft);
+        print (g, "(INTERNAL)", font ("Helvetica Neue", 6.0f, false), white.withAlpha (0.6f), { 54, 352, 70, 8 }, juce::Justification::centredLeft);
     };
     return d;
 }
