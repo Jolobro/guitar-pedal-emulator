@@ -166,24 +166,75 @@ static void autopilotTests()
         }
     }
 
-    // VU meter: a loud steady note reads its own RMS (0 VU = -14 dBFS), silence reads nothing
+    // VU meter: shows the distortion, whatever the volume (needle 0..1; 0 VU is 0.71 along the dial)
     {
-        auto p = pe::getPedalTypes()[(size_t) pe::findPedalType (id)].create();
-        p->prepare (48000.0, 512, 2);
-        const auto k = defaultsFor (id);
-        juce::AudioBuffer<float> o (2, 48000);
-        auto run = [&] (float amp)
+        const auto guitar = [] (float rms) { return [rms] (int i) // a note with six harmonics
         {
+            double v = 0.0;
+            for (int h = 1; h <= 6; ++h) v += std::sin (2.0 * juce::MathConstants<double>::pi * 110.0 * h * i / 48000.0 + h) / h;
+            return (float) (rms * v / 0.8636);
+        }; };
+        const auto needle = [&] (const pe::KnobValues& k, const std::function<float (int)>& in)
+        {
+            auto p = pe::getPedalTypes()[(size_t) pe::findPedalType (id)].create();
+            p->prepare (48000.0, 512, 2);
+            juce::AudioBuffer<float> o (2, 48000);
             for (int i = 0; i < o.getNumSamples(); ++i)
                 for (int ch = 0; ch < 2; ++ch)
-                    o.setSample (ch, i, note (amp) (i));
+                    o.setSample (ch, i, in (i));
             for (int pos = 0; pos < o.getNumSamples(); pos += 512)
                 p->process (juce::dsp::AudioBlock<float> (o).getSubBlock ((size_t) pos, (size_t) juce::jmin (512, o.getNumSamples() - pos)), k);
-            return juce::Decibels::gainToDecibels (p->light (0), -100.0f);
+            return p->light (0) * 0.70795f;
         };
-        const auto loud = run (0.03f), wanted = juce::Decibels::gainToDecibels (rmsOf (o, 0, 24000, 48000)) + 14.0f; // (low enough to stay a sine)
-        const auto quiet = run (0.0f);
-        check (std::abs (loud - wanted) < 0.7f && quiet < -60.0f, "Autopilot: VU meter reads the output level (" + juce::String (loud, 1) + ", wanted " + juce::String (wanted, 1) + " VU)");
+        const auto hiss = [r = juce::Random (1)] (int) mutable { return 0.0001f * (r.nextFloat() * 2.0f - 1.0f); };
+
+        const auto base = defaultsFor (id);
+        const auto normal = needle (base, guitar (0.08f));
+        auto off = 0.0f;
+        for (auto [knob, v] : { std::pair { K::level, 0.0f }, { K::level, 1.0f }, { K::filter, 0.0f }, { K::filter, 1.0f }, { K::bass, 1.0f }, { K::middle, 0.0f }, { K::treble, 1.0f } })
+        {
+            auto k = base;
+            k[(size_t) knob] = v;
+            off = juce::jmax (off, std::abs (needle (k, guitar (0.08f)) - normal));
+        }
+        check (off < 0.005f, "Autopilot: Level, Filter and the EQ don't move the VU meter (" + juce::String (off, 4) + " at most)");
+
+        for (int c = 0; c < pe::Autopilot::numCurves; ++c)
+        {
+            juce::String line;
+            auto last = -1.0f, first = 0.0f;
+            bool rises = true;
+            for (float d : { 0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f })
+            {
+                auto k = base;
+                k[K::curve] = pe::rotaryValue (c, pe::Autopilot::numCurves);
+                k[K::drive] = d;
+                const auto now = needle (k, guitar (0.08f));
+                if (last < 0.0f) first = now;
+                rises = rises && now >= last - 0.005f;
+                last = now;
+                line << " " << juce::String (now, 2);
+            }
+            check (rises && last > 0.9f && first < (c == pe::Autopilot::rectifier ? 0.65f : 0.15f), "Autopilot: the VU meter rises with Drive," + line + " (curve " + juce::String (c) + ")");
+        }
+
+        auto k = base;
+        const auto soft = needle (k, guitar (0.03f)), hard = needle (k, guitar (0.2f));
+        k[K::boost] = 1.0f; k[K::boostLevel] = 0.5f;
+        const auto boosted = needle (k, guitar (0.08f));
+        k = base; k[K::stages] = pe::rotaryValue (1, pe::Autopilot::maxStages);
+        const auto twice = needle (k, guitar (0.08f));
+        check (soft < normal - 0.05f && hard > normal + 0.1f && boosted > normal + 0.1f && twice > normal + 0.1f, "Autopilot: picking harder, Boost and Stages move it too ("
+               + juce::String (soft, 2) + " soft, " + juce::String (normal, 2) + " normal, " + juce::String (hard, 2) + " hard, " + juce::String (boosted, 2) + " boosted, " + juce::String (twice, 2) + " with 2 stages)");
+
+        k = base; k[K::drive] = 1.0f;
+        const auto silent = needle (k, [&] (int i) { return i < 24000 ? guitar (0.08f) (i) : 0.0f; }), idle = needle (k, hiss);
+        k[K::curve] = 1.0f; // Rectify
+        const auto idleRectify = needle (k, hiss);
+        k = base; k[K::drive] = 1.0f; k[K::stages] = 1.0f; k[K::gate] = 0.6f;
+        const auto gated = needle (k, hiss);
+        check (silent < 0.01f && idle < 0.02f && idleRectify < 0.12f && gated < 0.01f, "Autopilot: the VU meter rests when you do (" + juce::String (silent, 3) + " after a note, "
+               + juce::String (idle, 3) + " hiss, " + juce::String (idleRectify, 3) + " hiss in Rectify, " + juce::String (gated, 3) + " hiss behind the Gate)");
     }
 
     // The drawn panel: buttons set their parameters, the hatch opens and closes

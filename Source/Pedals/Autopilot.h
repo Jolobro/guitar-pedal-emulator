@@ -91,7 +91,8 @@ public:
             "highs, 12 dB up or down." });
     }
 
-    /** Light 0 = the VU meter: output level relative to 0 VU (1 = 0 VU = a -14 dBFS RMS sine). */
+    /** Light 0 = the VU meter, 1 = 0 VU. It shows the distortion, not the volume: how much the clipper is changing the
+        sound right now. So Drive, Boost, Stages and picking harder move it; Level, Filter and the EQ don't. */
     float light (int index) const override { return index == 0 ? vuLevel.load (std::memory_order_relaxed) : 0.0f; }
 
     void prepare (double newSampleRate, int, int) override
@@ -129,7 +130,8 @@ public:
         freezePhase = 0.0f;
         bloom = 0.0f;
         stableTime = 0.0f;
-        vu1 = vu2 = 0.0f;
+        vu1 = vu2 = bite = 0.0f;
+        cleanPower = clippedPower = shared = 0.0;
         vuLevel.store (0.0f, std::memory_order_relaxed);
     }
 
@@ -185,6 +187,7 @@ public:
         const auto octHp = onePole (30.0f), octLp = onePole (1500.0f);
         const auto octEnvRelease = onePole (1000.0f / 300.0f);
 
+        const auto meterCoeff = 1.0 - std::exp (-1.0 / (0.015 * sampleRate));
         const auto vuCoeff = onePole (1000.0f / (juce::MathConstants<float>::twoPi * 50.0f)); // two of these settle in about 300 ms, like a real VU
         const auto numChannels = juce::jmin (chans.size(), block.getNumChannels());
         for (size_t i = 0; i < block.getNumSamples(); ++i)
@@ -206,6 +209,8 @@ public:
                 bloom = juce::jmax (0.0f, bloom - 20.0f / sr), stableTime = 0.0f;
 
             const auto w = freezePhase / (float) loopLength;
+            double clean2 = 0.0, clipped2 = 0.0, product = 0.0; // for the meter
+            auto open = 0.0f;
             for (size_t ch = 0; ch < numChannels; ++ch)
             {
                 auto& s = block.getChannelPointer (ch)[i];
@@ -259,9 +264,17 @@ public:
                     x += bloom * 0.8f * st.octLp2 / juce::jmax (st.octEnv, 0.002f);
                 }
 
+                auto clean = x;
                 x = clip (x, shape, st.dc[0]);
                 for (int n = 1; n < numStages; ++n)
                     x = clip (x * d, shape, st.dc[(size_t) n]);
+
+                if (shape == tube) // its DC blockers shift low notes a little, which isn't distortion: shift the clean sound too
+                    for (int n = 0; n < numStages; ++n)
+                        clean = dcBlock (clean, st.cleanDc[(size_t) n]);
+                clean2 += (double) clean * clean;
+                clipped2 += (double) x * x;
+                product += (double) clean * x;
 
                 st.tone1 += toneCoeff * (x - st.tone1);
                 x = st.tone1;
@@ -285,14 +298,20 @@ public:
                     st.gateGain += (st.gateTarget > st.gateGain ? gateOpen : gateClose) * (st.gateTarget - st.gateGain);
                     x *= st.gateGain;
                 }
+                open = juce::jmax (open, useGate ? st.gateGain : 1.0f);
 
                 s = x;
             }
 
-            auto mag = 0.0f;
-            for (size_t ch = 0; ch < numChannels; ++ch)
-                mag = juce::jmax (mag, std::abs (block.getChannelPointer (ch)[i]));
-            vu1 += vuCoeff * (mag - vu1);
+            cleanPower += meterCoeff * (clean2 - cleanPower);
+            clippedPower += meterCoeff * (clipped2 - clippedPower);
+            shared += meterCoeff * (product - shared);
+            if (--untilMeter <= 0)
+            {
+                untilMeter = 16;
+                bite = distortion ((double) juce::jmax ((size_t) 1, numChannels));
+            }
+            vu1 += vuCoeff * (bite * open - vu1);
             vu2 += vuCoeff * (vu1 - vu2);
 
             historyPos = (historyPos + 1) % loopLength;
@@ -300,11 +319,22 @@ public:
             if (freezePhase >= (float) loopLength)
                 freezePhase = 0.0f;
         }
-        // average level, scaled to read a sine's RMS
-        vuLevel.store (vu2 * 1.1107f / vuReference, std::memory_order_relaxed);
+        vuLevel.store (vu2 / zeroVu, std::memory_order_relaxed);
     }
 
 private:
+    /** Where the needle belongs, 0..1. What the clipper puts out is partly the sound that went in, only louder or
+        softer; the rest is distortion. A note clipped flat has about 45 % of it, which is full scale. Quiet sounds
+        count for less: Rectify turns even those inside out, and hiss shouldn't move the needle. */
+    float distortion (double channels) const
+    {
+        if (cleanPower < 1.0e-12 || clippedPower < 1.0e-12)
+            return 0.0f;
+        const auto rest = std::sqrt (juce::jlimit (0.0, 1.0, 1.0 - shared * shared / (cleanPower * clippedPower)));
+        const auto loud = std::sqrt (clippedPower / channels);
+        return (float) (std::sqrt (juce::jmin (1.0, rest / 0.45)) * juce::jmin (1.0, 1.25 * loud / (loud + 0.15)));
+    }
+
     struct BiquadState { double s1 = 0.0, s2 = 0.0; }; // double: float rounding was measurable at noon
 
     struct Biquad
@@ -362,7 +392,7 @@ private:
         float gateEnv = 0.0f, gateGain = 1.0f, gateTarget = 1.0f;
         float susEnv = 0.0f, drone = 0.0f;
         float octEnv = 0.0f, octHp = 0.0f, octLp1 = 0.0f, octLp2 = 0.0f;
-        std::array<float, maxStages> dc {};
+        std::array<float, maxStages> dc {}, cleanDc {};
         std::array<BiquadState, 3> eq {};
     };
 
@@ -474,8 +504,10 @@ private:
 
     float bloom = 0.0f, stableTime = 0.0f;
 
-    static constexpr float vuReference = 0.19953f; // -14 dBFS
-    float vu1 = 0.0f, vu2 = 0.0f;
+    static constexpr float zeroVu = 0.70795f; // how far along the dial 0 VU is
+    double cleanPower = 0.0, clippedPower = 0.0, shared = 0.0; // of the clipper's two ends, and what they have in common
+    int untilMeter = 0;
+    float bite = 0.0f, vu1 = 0.0f, vu2 = 0.0f;
     std::atomic<float> vuLevel { 0.0f };
 };
 } // namespace pe
