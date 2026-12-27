@@ -1,12 +1,14 @@
 // Death By Audio Total Sonic Annihilation 2, after the drawing in Death By Audio's manual and Bonedo's photos (2026-12-26).
 // Included by PedalPanels.cpp inside its anonymous namespace.
 
+constexpr float dbaStem = 0.37f; // a bar of these letters (out here because Microsoft's compiler takes no local as a default)
+
 /** The round, heavy lettering of the name. Every letter is put together from circles and bars: x-height 1, sitting on
     y = 0, starting at x = 0. Returns how wide it is. */
 static float dbaLetter (juce::juce_wchar letter, juce::Path& p)
 {
-    constexpr float stem = 0.37f, round = 1.02f, wide = 0.88f, tall = 1.33f; // a bar, a bowl, an arch, an ascender
-    const auto bar = [&p] (float x, float top, float w = stem) { p.addRectangle (x, -top, w, top); };
+    constexpr float stem = dbaStem, round = 1.02f, wide = 0.88f, tall = 1.33f; // a bar, a bowl, an arch, an ascender
+    const auto bar = [&p] (float x, float top, float w = dbaStem) { p.addRectangle (x, -top, w, top); };
     const auto circle = [&p] (float cx, float cy, float r) { p.addEllipse (cx - r, -cy - r, 2.0f * r, 2.0f * r); };
     const auto arch = [&] (float top) // two legs under half a circle, a slit between them
     {
