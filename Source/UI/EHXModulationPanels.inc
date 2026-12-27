@@ -104,7 +104,7 @@ inline PanelDesign classicBox (const juce::String& switchName, std::function<voi
         const Rect foot (7, 316, 236, 56);
         g.setColour (plate);
         g.fillRoundedRectangle (foot, 5.0f);
-        const auto logo = juce::Font (juce::FontOptions ("Helvetica Neue", 15.0f, juce::Font::plain));
+        const auto logo = panelFont ("Helvetica Neue", 15.0f, juce::Font::plain);
         print (g, "ELECTRO", logo, legend, { 20, 332, 96, 16 }, juce::Justification::centredRight);
         print (g, "HARMONIX", logo, legend, { 136, 332, 100, 16 }, juce::Justification::centredLeft);
         g.setColour (legend); // the boxed EH mark between the words
@@ -189,7 +189,7 @@ static PanelDesign badStone()
         g.setColour (ink);
         g.strokePath (border, juce::PathStrokeType (2.2f));
 
-        const auto label = juce::Font (juce::FontOptions ("Avenir Next", 12.5f, juce::Font::bold));
+        const auto label = panelFont ("Avenir Next", 12.5f, juce::Font::bold);
         print (g, "RATE", label, ink, { 16, 102, 70, 14 });
         print (g, "MANUAL", label, ink, { 140, 101, 80, 14 });
         print (g, "SHIFT", label, ink, { 140, 113, 80, 14 });
@@ -205,7 +205,7 @@ static PanelDesign badStone()
 
         printRotated (g, "AMP", font ("Avenir Next", 9.0f), ink, { 1, 216, 30, 11 }, -90.0f);
         printRotated (g, "INPUT", font ("Avenir Next", 9.0f), ink, { 196, 216, 36, 11 }, -90.0f);
-        ehxpanels::fillWord (g, "bad stone", juce::Font (juce::FontOptions ("Arial Rounded MT Bold", 40.0f, juce::Font::plain)),
+        ehxpanels::fillWord (g, "bad stone", panelFont ("Arial Rounded MT Bold", 40.0f, juce::Font::plain),
                              { 25, 210, 180, 27 }, orange);
 
         // black lower half
@@ -218,9 +218,9 @@ static PanelDesign badStone()
             g.reduceClipRegion (black);
             ehxpanels::speckle (g, { 12, 241, 204, 184 }, 77, 500, 0.05f);
         }
-        print (g, "phase shifter", juce::Font (juce::FontOptions ("Avenir Next", 20.0f, juce::Font::plain)), juce::Colour (0xffd9d9d9),
+        print (g, "phase shifter", panelFont ("Avenir Next", 20.0f, juce::Font::plain), juce::Colour (0xffd9d9d9),
                { 30, 243, 168, 22 });
-        print (g, "electro-harmonix", juce::Font (juce::FontOptions ("Baskerville", 25.0f, juce::Font::plain)), juce::Colour (0xffcfcfcf),
+        print (g, "electro-harmonix", panelFont ("Baskerville", 25.0f, juce::Font::plain), juce::Colour (0xffcfcfcf),
                { 18, 362, 192, 30 });
     };
     return d;
@@ -281,13 +281,13 @@ static PanelDesign doubleMuff()
         printRotated (g, "INPUT", font ("Avenir Next", 8.5f), white, { 197, 205, 30, 11 }, -90.0f);
 
         // DOUBLE, then MUFF with its black block shadow down and to the left
-        const auto block = juce::Font (juce::FontOptions ("Arial Black", 40.0f, juce::Font::plain));
+        const auto block = panelFont ("Arial Black", 40.0f, juce::Font::plain);
         ehxpanels::fillWord (g, "DOUBLE", block, { 95, 191, 97, 14 }, white, black, 2.4f);
         for (float t = 1.0f; t <= 6.0f; t += 1.0f) // extruded block shadow
             ehxpanels::fillWord (g, "MUFF", block, { 32 - t, 206 + 1.1f * t, 168, 52 }, black, black, 2.0f);
         ehxpanels::fillWord (g, "MUFF", block, { 32, 206, 168, 52 }, white, black, 2.0f);
 
-        const auto label = juce::Font (juce::FontOptions ("Avenir Next", 12.5f, juce::Font::bold));
+        const auto label = panelFont ("Avenir Next", 12.5f, juce::Font::bold);
         print (g, "MUFF 1", label, white, { 27, 47, 70, 14 });
         print (g, "MUFF 2", label, white, { 127, 47, 70, 14 });
         print (g, "SINGLE", label, white, { 30, 165, 60, 14 }, juce::Justification::centredRight);
@@ -304,8 +304,8 @@ static PanelDesign doubleMuff()
         g.fillRect (Rect (45, 366, 121, 25));
         g.setColour (white);
         g.fillRect (Rect (47.5f, 368.5f, 30, 20));
-        ehxpanels::fillWord (g, "EH", juce::Font (juce::FontOptions ("Arial Black", 20.0f, juce::Font::plain)), { 50, 371, 25, 15 }, black);
-        ehxpanels::fillWord (g, "nano", juce::Font (juce::FontOptions ("Arial Rounded MT Bold", 24.0f, juce::Font::plain)), { 84, 369, 76, 17 }, white);
+        ehxpanels::fillWord (g, "EH", panelFont ("Arial Black", 20.0f, juce::Font::plain), { 50, 371, 25, 15 }, black);
+        ehxpanels::fillWord (g, "nano", panelFont ("Arial Rounded MT Bold", 24.0f, juce::Font::plain), { 84, 369, 76, 17 }, white);
         print (g, "MADE IN NYC, USA", font ("Avenir Next", 9.5f), black, { 44, 395, 130, 12 });
     };
     return d;
@@ -438,7 +438,7 @@ static PanelDesign echoflanger()
         print (g, "BLEND ON", small, ink, { 770, 52, 130, 24 });
 
         // maker's marks
-        ehxpanels::fillWord (g, "electro-harmonix", juce::Font (juce::FontOptions ("Baskerville", 40.0f, juce::Font::plain)),
+        ehxpanels::fillWord (g, "electro-harmonix", panelFont ("Baskerville", 40.0f, juce::Font::plain),
                              { 22, 728, 300, 34 }, ink);
         print (g, juce::String (juce::CharPointer_UTF8 ("MADE IN NEW YORK CITY \xc2\xb7 U.S.A.")), font ("Helvetica Neue", 19.0f), ink, { 398, 738, 290, 24 },
                juce::Justification::centredLeft);
@@ -577,7 +577,7 @@ static PanelDesign microSynth()
         stripes (31.0f, 417.0f, 10, 290.0f, false);
 
         // electro-harmonix script and the city line
-        ehxpanels::fillWord (g, "electro-harmonix", juce::Font (juce::FontOptions ("Baskerville", 30.0f, juce::Font::plain)),
+        ehxpanels::fillWord (g, "electro-harmonix", panelFont ("Baskerville", 30.0f, juce::Font::plain),
                              { 231, 210, 182, 19 }, white);
         print (g, "NEW YORK CITY, USA", font ("Helvetica Neue", 9.5f, false), white, { 237, 238, 170, 12 });
 

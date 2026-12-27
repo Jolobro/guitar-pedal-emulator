@@ -1,5 +1,6 @@
 #include "PedalComponent.h"
 #include "BoardComponent.h"
+#include "PanelFonts.h"
 #include "PedalLookAndFeel.h"
 #include "PedalPanels.h"
 #include "PluginProcessor.h"
@@ -57,6 +58,28 @@ void ToggleSwitch::paintButton (juce::Graphics& g, bool isMouseOver, bool)
     const auto c = b.getCentre();
     const bool on = getToggleState();
 
+    if (const auto rocker = juce::Colour ((juce::uint32) (juce::int64) getProperties().getWithDefault ("rocker", (juce::int64) 0)); ! rocker.isTransparent())
+    {
+        // a wide paddle in a black frame: the selected half is pressed into shadow, with a glint across it
+        const auto frame = b.reduced (1.0f);
+        g.setColour (juce::Colour (0xff050506));
+        g.fillRoundedRectangle (frame, 2.0f);
+        const auto paddle = frame.reduced (1.5f);
+        auto half = [&] (bool right) { return right ? paddle.withTrimmedLeft (paddle.getWidth() * 0.5f) : paddle.withTrimmedRight (paddle.getWidth() * 0.5f); };
+        const auto up = half (! on), down = half (on);
+        const auto hover = isMouseOver ? 0.12f : 0.0f;
+        g.setGradientFill (juce::ColourGradient (rocker.brighter (0.25f + hover), up.getX(), up.getY(), rocker.darker (0.1f), up.getX(), up.getBottom(), false));
+        g.fillRect (up);
+        const auto outer = on ? down.getRight() : down.getX(), middle = on ? down.getX() : down.getRight();
+        g.setGradientFill (juce::ColourGradient (rocker.darker (0.2f), middle, 0.0f, rocker.darker (0.75f - hover), outer, 0.0f, false));
+        g.fillRect (down);
+        g.setColour (juce::Colours::white.interpolatedWith (rocker, 0.12f).withAlpha (0.92f));
+        g.fillRect (juce::Rectangle<float> (paddle.getWidth() * 0.16f, paddle.getHeight() - 1.0f)
+                        .withCentre ({ paddle.getX() + (on ? 0.68f : 0.2f) * paddle.getWidth(), paddle.getCentreY() }));
+        g.setColour (juce::Colours::white.withAlpha (0.18f));
+        g.drawRoundedRectangle (frame, 2.0f, 0.7f);
+        return;
+    }
     if ((bool) getProperties().getWithDefault ("batH", false))
     {
         // a mini toggle lying sideways: the lever leans left or right; the art prints the names
@@ -119,6 +142,18 @@ void ToggleSwitch::paintButton (juce::Graphics& g, bool isMouseOver, bool)
     juce::Path lever;
     lever.startNewSubPath (c);
     lever.lineTo (tip);
+    if (const auto sleeve = juce::Colour ((juce::uint32) (juce::int64) getProperties().getWithDefault ("sleeve", (juce::int64) 0)); ! sleeve.isTransparent())
+    {
+        lever.applyTransform (juce::AffineTransform::scale (1.0f, 0.78f, c.x, c.y)); // the short kind
+        const juce::PathStrokeType fat (9.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        g.setColour (juce::Colours::black.withAlpha (0.28f));
+        g.strokePath (lever, fat, juce::AffineTransform::translation (1.2f, 2.0f));
+        g.setColour (sleeve.darker (0.32f));
+        g.strokePath (lever, fat);
+        g.setColour (isMouseOver ? sleeve.brighter (0.2f) : sleeve);
+        g.strokePath (lever, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::translation (-0.7f, -0.6f));
+        return;
+    }
     g.setColour (juce::Colour (isMouseOver ? 0xfff2f3f5 : 0xffc9cbcf));
     g.strokePath (lever, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff4f5f7), tip.x - 3, tip.y - 3, juce::Colour (0xff7d7f84), tip.x + 4, tip.y + 4, true));
@@ -190,6 +225,15 @@ void ThreeWaySwitch::paint (juce::Graphics& g)
         drawHorizontalSlide (g, b.getCentre(), 3, position(), isMouseOver());
         return;
     }
+    if ((bool) getProperties().getWithDefault ("leverH", false))
+    {
+        // left = 0, middle = pointing at you, right = 2: the same lever turned on its side
+        const auto at = b.getCentre();
+        juce::Graphics::ScopedSaveState save (g);
+        g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi, at.x, at.y));
+        drawToggle (g, at, position() == 2 ? -20.0f : (position() == 0 ? 20.0f : -3.0f), isMouseOver());
+        return;
+    }
     const bool leverOnly = (bool) getProperties().getWithDefault ("leverOnly", false);
     const auto c = leverOnly ? b.getCentre() : juce::Point<float> (b.getX() + 20.0f, b.getCentreY());
     const auto pos = position();
@@ -211,10 +255,86 @@ void ThreeWaySwitch::paint (juce::Graphics& g)
 
 void ThreeWaySwitch::mouseDown (const juce::MouseEvent& e)
 {
-    const auto up = (bool) getProperties().getWithDefault ("slideH", false) ? e.position.x > (float) getWidth() * 0.5f
-                                                                           : e.position.y < (float) getHeight() * 0.5f;
-    const auto next = juce::jlimit (0, 2, position() + (up ? 1 : -1));
-    attachment.setValueAsCompleteGesture ((float) next * 0.5f);
+    const bool sideways = (bool) getProperties().getWithDefault ("slideH", false) || (bool) getProperties().getWithDefault ("leverH", false);
+    const bool leverOnly = (bool) getProperties().getWithDefault ("leverOnly", false);
+    if (! sideways && ! leverOnly && e.position.x > 34.0f)
+    {
+        // a click on one of the printed position names selects that position
+        const auto cy = (float) getHeight() * 0.5f;
+        const int picked = e.position.y < cy - 7.0f ? 2 : (e.position.y > cy + 7.0f ? 0 : 1);
+        attachment.setValueAsCompleteGesture ((float) picked * 0.5f);
+        return;
+    }
+    const auto up = sideways ? e.position.x > (float) getWidth() * 0.5f
+                             : e.position.y < (float) getHeight() * 0.5f;
+    // at an end the lever can only go one way, so any click on it moves it back toward the middle
+    // (clicking the lever where it's drawn, at the bottom, used to do nothing)
+    const int pos = position();
+    const int step = pos == 0 ? 1 : (pos == 2 ? -1 : (up ? 1 : -1));
+    attachment.setValueAsCompleteGesture ((float) (pos + step) * 0.5f);
+}
+
+//==============================================================================
+LitPushButton::LitPushButton (juce::RangedAudioParameter& p, bool withHalf, juce::Colour on, juce::Colour half)
+    : param (p), hasHalf (withHalf), lit (on), halfLit (half),
+      attachment (p, [this] (float v)
+                  {
+                      value = v;
+                      if (v >= 0.25f)
+                          lastOn = hasHalf && v < 0.75f ? 0.5f : 1.0f;
+                      repaint();
+                  })
+{
+    attachment.sendInitialUpdate();
+}
+
+void LitPushButton::set (float v) { attachment.setValueAsCompleteGesture (v); }
+
+void LitPushButton::mouseDown (const juce::MouseEvent&)
+{
+    wasHeld = false;
+    if (hasHalf)
+        startTimer (600);
+    repaint();
+}
+
+void LitPushButton::timerCallback()
+{
+    stopTimer();
+    wasHeld = true;
+    set (value >= 0.75f ? 0.5f : 1.0f); // held: half / full
+}
+
+void LitPushButton::mouseUp (const juce::MouseEvent& e)
+{
+    stopTimer();
+    if (! wasHeld && getLocalBounds().contains (e.getPosition()))
+        set (value >= (hasHalf ? 0.25f : 0.5f) ? 0.0f : lastOn);
+    repaint();
+}
+
+juce::String LitPushButton::getTooltip()
+{
+    return SettableTooltipClient::getTooltip() + ": " + param.getCurrentValueAsText().toLowerCase();
+}
+
+void LitPushButton::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (5.0f);
+    const bool on = value >= (hasHalf ? 0.25f : 0.5f);
+    const auto colour = hasHalf && value < 0.75f ? halfLit : lit;
+    if (on)
+    {
+        g.setColour (colour.withAlpha (0.28f));
+        g.fillEllipse (r.expanded (4.5f));
+    }
+    g.setColour (juce::Colour (0xff17120f));
+    g.fillEllipse (r);
+    const auto cap = r.reduced (isMouseButtonDown() ? 4.0f : 3.0f);
+    const auto face = on ? colour : lit.withMultipliedSaturation (0.35f).withMultipliedBrightness (isMouseOver() ? 0.42f : 0.32f);
+    g.setGradientFill (juce::ColourGradient (face.brighter (on ? 0.7f : 0.15f), cap.getCentreX(), cap.getY() + cap.getHeight() * 0.35f,
+                                             face.darker (0.25f), cap.getCentreX(), cap.getBottom(), true));
+    g.fillEllipse (cap);
 }
 
 //==============================================================================
@@ -227,6 +347,29 @@ RotarySwitch::RotarySwitch (juce::RangedAudioParameter& param, std::vector<juce:
 
 void RotarySwitch::paint (juce::Graphics& g)
 {
+    if (const auto gap = (float) getProperties().getWithDefault ("buttonGap", 0.0f); gap > 0.0f)
+    {
+        // a row of white push buttons; the one in use sits lower with its light on
+        for (int i = 0; i < count(); ++i)
+        {
+            const bool on = i == position();
+            const auto key = juce::Rectangle<float> (22.0f, 36.0f).withCentre ({ gap * ((float) i + 0.5f), (float) getHeight() * 0.5f });
+            g.setColour (juce::Colours::black);
+            g.fillRoundedRectangle (key.expanded (2.0f), 3.0f);
+            const auto face = key.translated (0.0f, on ? 1.5f : 0.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (on ? 0xffcfcfcd : 0xfff4f4f2), face.getX(), face.getY(), juce::Colour (on ? 0xffa9a9a7 : 0xffbfbfbd), face.getX(), face.getBottom(), false));
+            g.fillRoundedRectangle (face, 2.0f);
+            const auto light = juce::Rectangle<float> (12.0f, 7.0f).withCentre ({ face.getCentreX(), face.getY() + 9.0f });
+            if (on)
+            {
+                g.setColour (juce::Colour (0x66ff3b24));
+                g.fillRoundedRectangle (light.expanded (3.0f), 4.0f);
+            }
+            g.setColour (juce::Colour (on ? 0xffff3b24 : 0xff5a2320));
+            g.fillRoundedRectangle (light, 1.5f);
+        }
+        return;
+    }
     const auto panelKnob = getProperties()["panelKnob"].toString();
     if (panelKnob.isNotEmpty())
     {
@@ -234,7 +377,8 @@ void RotarySwitch::paint (juce::Graphics& g)
         const auto kb = getLocalBounds().toFloat().reduced (2.0f);
         const auto deg = (float) getProperties()["firstDeg"] + (float) getProperties()["stepDeg"] * (float) position();
         PedalLookAndFeel::drawPanelKnob (g, panelKnob, kb.getCentre(), juce::jmin (kb.getWidth(), kb.getHeight()) * 0.5f,
-                                         juce::degreesToRadians (deg), juce::Colour (0xfff4f4f0), isMouseOver());
+                                         juce::degreesToRadians (deg),
+                                         juce::Colour ((juce::uint32) (juce::int64) getProperties().getWithDefault ("pointerColour", (juce::int64) 0xfff4f4f0)), isMouseOver());
         return;
     }
     const auto b = getLocalBounds().toFloat();
@@ -269,8 +413,18 @@ void RotarySwitch::paint (juce::Graphics& g)
     }
 }
 
+juce::String RotarySwitch::getTooltip()
+{
+    // the current position too: the small panel knobs don't print it
+    const auto base = SettableTooltipClient::getTooltip();
+    return position() < count() ? base + ": " + names[(size_t) position()] : base;
+}
+
 void RotarySwitch::step (int delta)
 {
+    // delta > 0 turns the knob clockwise; some panels print their positions counter-clockwise
+    if ((float) getProperties().getWithDefault ("stepDeg", 1.0f) < 0.0f)
+        delta = -delta;
     const auto next = juce::jlimit (0, juce::jmax (0, count() - 1), position() + delta);
     if (next != position())
         attachment.setValueAsCompleteGesture (rotaryValue (next, count()));
@@ -278,6 +432,13 @@ void RotarySwitch::step (int delta)
 
 void RotarySwitch::mouseDown (const juce::MouseEvent& e)
 {
+    if (const auto gap = (float) getProperties().getWithDefault ("buttonGap", 0.0f); gap > 0.0f)
+    {
+        const auto picked = juce::jlimit (0, count() - 1, (int) (e.position.x / gap));
+        if (picked != position())
+            attachment.setValueAsCompleteGesture (rotaryValue (picked, count()));
+        return;
+    }
     step (e.position.x >= (float) getWidth() * 0.5f ? 1 : -1);
 }
 
@@ -314,6 +475,22 @@ void ExpressionTreadle::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.08f));
     g.drawRoundedRectangle (b.reduced (1.5f), 8.0f, 1.2f);
 
+    if ((bool) getProperties().getWithDefault ("ribs", false))
+    {
+        // moulded ribs; they bunch up a little towards the end that is tipped away
+        const auto area = b.reduced (20.0f, 16.0f);
+        constexpr int ribs = 26;
+        for (int i = 0; i <= ribs; ++i)
+        {
+            const auto t = (float) i / (float) ribs;
+            const auto y = area.getY() + area.getHeight() * (t + 0.10f * (0.5f - v) * std::sin (juce::MathConstants<float>::pi * t));
+            g.setColour (juce::Colours::black.withAlpha (0.75f));
+            g.fillRoundedRectangle (area.getX(), y + 1.5f, area.getWidth(), 5.0f, 2.5f);
+            g.setColour (juce::Colours::white.withAlpha (0.13f));
+            g.fillRoundedRectangle (area.getX(), y, area.getWidth(), 2.2f, 1.1f);
+        }
+    }
+
     // the inset plate with the logo printed down it
     if (! plate.isTransparent())
     {
@@ -326,7 +503,7 @@ void ExpressionTreadle::paint (juce::Graphics& g)
         {
             // blocky outline letters reading bottom to top, as on the Whammy's plate
             juce::GlyphArrangement ga;
-            ga.addFittedText (juce::Font (juce::FontOptions ("Arial Black", p.getWidth() * 0.86f, juce::Font::bold)), logo.toUpperCase(),
+            ga.addFittedText (panelFont ("Arial Black", p.getWidth() * 0.86f, juce::Font::bold), logo.toUpperCase(),
                               0.0f, 0.0f, p.getHeight() * 0.92f, p.getWidth() * 0.9f, juce::Justification::centred, 1);
             juce::Path path;
             ga.createPath (path);
@@ -400,11 +577,67 @@ void LivePanelLayer::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIndex, int indexInChain)
-    : processor (p), board (b), slot (slotIndex), chainIndex (indexInChain),
+PanelLamps::PanelLamps (const PedalProcessor& p, int slotIndex, const PanelDesign& d)
+    : processor (p), slot (slotIndex), design (d), shown (d.lamps.size(), 0)
+{
+    setInterceptsMouseClicks (false, false);
+    timerCallback();
+    startTimerHz (30);
+}
+
+void PanelLamps::timerCallback()
+{
+    for (size_t i = 0; i < shown.size(); ++i)
+    {
+        const auto& lamp = design.lamps[i];
+        const auto v = processor.getPedalLight (slot, lamp.index);
+        const auto next = lamp.isLevel ? 100 + (v < 0.06f ? 0 : v < 0.5f ? 1 : v < 1.2f ? 2 : 3) : juce::roundToInt (32.0f * juce::jlimit (0.0f, 1.0f, v));
+        if (next != shown[i])
+        {
+            shown[i] = next;
+            repaint (juce::Rectangle<float> (24.0f, 24.0f).withCentre (lamp.at).getSmallestIntegerContainer());
+        }
+    }
+}
+
+void PanelLamps::paint (juce::Graphics& g)
+{
+    for (size_t i = 0; i < shown.size(); ++i)
+    {
+        const auto r = juce::Rectangle<float> (8.0f, 8.0f).withCentre (design.lamps[i].at);
+        const juce::Colour lampColour (design.lamps[i].lit), dark (lampColour.interpolatedWith (juce::Colour (0xff202020), 0.82f)), levels[] { juce::Colour (0xff3a3b3d), juce::Colour (0xff8cff6a), juce::Colour (0xffffd21a), juce::Colour (0xffff4022) };
+        const bool isLevel = shown[i] >= 100;
+        const auto glow = isLevel ? (shown[i] > 100 ? 1.0f : 0.0f) : (float) shown[i] / 32.0f;
+        const auto lit = isLevel ? levels[shown[i] - 100] : lampColour;
+        if (glow > 0.0f)
+        {
+            g.setColour (lit.withAlpha (0.3f * glow));
+            g.fillEllipse (r.expanded (4.5f));
+        }
+        g.setColour (isLevel ? lit : dark.interpolatedWith (lit, glow));
+        g.fillEllipse (r);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawEllipse (r, 1.0f);
+    }
+}
+
+//==============================================================================
+PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIndex, int indexInRow)
+    : BoardItem (b, slotIndex, indexInRow), processor (p), slot (slotIndex),
       info (getPedalTypes()[(size_t) p.getSlotType (slotIndex)].info),
       design (findPanelDesign (info.id))
 {
+    removeButton.setTooltip ("Remove pedal");
+    removeButton.onClick = [this] { processor.removePedalAt (getIndex()); };
+    if (design != nullptr && design->face)
+    {
+        face = design->face (processor, slot);
+        addAndMakeVisible (*face);
+        addAndMakeVisible (removeButton);
+        setSize (design->width, design->height);
+        return;
+    }
+
     const auto ink = design != nullptr ? design->labelColour : info.textColour;
     if (design != nullptr && design->live)
     {
@@ -420,11 +653,14 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
         auto knob = std::make_unique<Knob>();
         knob->label = info.knobs[(size_t) k].name;
         knob->index = k;
+        const auto& help = info.knobs[(size_t) k].help;
+        const auto tip = help.isEmpty() ? knob->label : knob->label + ": " + help;
         if (design != nullptr && design->expressionControl == k)
         {
             knob->treadle = std::make_unique<ExpressionTreadle> (*processor.apvts.getParameter (PedalProcessor::knobParamId (slot, k)),
                                                                  design->expressionPlate, design->expressionLogo);
-            knob->treadle->setTooltip (knob->label);
+            knob->treadle->setTooltip (tip);
+            knob->treadle->getProperties().set ("ribs", design->expressionRibs);
             addAndMakeVisible (*knob->treadle);
             knobs.push_back (std::move (knob));
             continue;
@@ -437,7 +673,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
             fs->label = knob->label;
             fs->index = k;
             fs->button.setName (knob->label);
-            fs->button.setTooltip (knob->label);
+            fs->button.setTooltip (tip);
             if (info.knobs[(size_t) k].hasHold)
             {
                 // tap toggles off (0) / on (0.5); a hold sets 1 (freeze, overdub) until released
@@ -505,22 +741,51 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
             extraFootswitches.push_back (std::move (fs));
             continue;
         }
+        if (design != nullptr)
+        {
+            const auto button = std::find_if (design->litButtons.begin(), design->litButtons.end(), [k] (const auto& b) { return b.index == k; });
+            if (button != design->litButtons.end())
+            {
+                knob->lit = std::make_unique<LitPushButton> (*param, info.knobs[(size_t) k].isThreeWay, button->lit, button->halfLit);
+                knob->lit->setTooltip (knob->label); // short, with its state added
+                addAndMakeVisible (*knob->lit);
+                knobs.push_back (std::move (knob));
+                continue;
+            }
+        }
         if (! info.knobs[(size_t) k].rotaryNames.empty())
         {
             knob->rotary = std::make_unique<RotarySwitch> (*param, info.knobs[(size_t) k].rotaryNames, ink);
-            knob->rotary->setTooltip (knob->label);
+            knob->rotary->setTooltip (tip);
             if (design != nullptr && design->rotaryAsKnob)
             {
                 // drawn as the panel's own knob, pointing at the positions the art prints
                 using KS = PanelDesign::KnobStyle;
                 const auto style = design->styleOf ((size_t) k);
                 knob->rotary->getProperties().set ("panelKnob", style == KS::jhs ? "jhsDot"
+                                                                : style == KS::jhsBlack ? "jhsBlack"
                                                                 : style == KS::ehx ? "ehx"
+                                                                : style == KS::moog ? "moog"
+                                                                : style == KS::mantic ? "mantic"
+                                                                : style == KS::barGrip ? "barGrip"
                                                                 : style == KS::smoothBlack ? "smoothBlack"
                                                                 : style == KS::chromeCap ? "chromeCap"
+                                                                : style == KS::flatTop ? "flatTop"
+                                                                : style == KS::chaseBlissBlack ? "chaseBlissBlack"
+                                                                : style == KS::bossSmall ? "bossSmall"
+                                                                : style == KS::bossLine ? "bossLine"
+                                                                : style == KS::bossChecker ? "bossChecker"
+                                                                : style == KS::mxr ? "mxr"
+                                                                : style == KS::fenderAmp ? "fenderAmp"
                                                                                          : "davies");
-                knob->rotary->getProperties().set ("firstDeg", design->rotaryFirstDeg);
-                knob->rotary->getProperties().set ("stepDeg", design->rotaryStepDeg);
+                if ((size_t) k < design->pointerColours.size())
+                    knob->rotary->getProperties().set ("pointerColour", (juce::int64) design->pointerColours[(size_t) k].getARGB());
+                const auto own = design->rotaryAngles.find (k);
+                const auto [firstDeg, stepDeg] = own != design->rotaryAngles.end() ? own->second : std::pair (design->rotaryFirstDeg, design->rotaryStepDeg);
+                knob->rotary->getProperties().set ("firstDeg", firstDeg);
+                knob->rotary->getProperties().set ("stepDeg", stepDeg);
+                if (design->buttonRowControl == k)
+                    knob->rotary->getProperties().set ("buttonGap", design->buttonGap);
             }
             addAndMakeVisible (*knob->rotary);
             knobs.push_back (std::move (knob));
@@ -529,11 +794,13 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
         if (info.knobs[(size_t) k].isSwitch && info.knobs[(size_t) k].isThreeWay)
         {
             knob->threeWay = std::make_unique<ThreeWaySwitch> (*param, info.knobs[(size_t) k].positionNames);
-            knob->threeWay->setTooltip (knob->label);
+            knob->threeWay->setTooltip (tip);
             if (design != nullptr && design->switchStyle == PanelDesign::SwitchStyle::slideHorizontal)
                 knob->threeWay->getProperties().set ("slideH", true);
             if (design != nullptr && ! design->switchPositionNames)
                 knob->threeWay->getProperties().set ("leverOnly", true);
+            if (design != nullptr && design->switchLeversHorizontal)
+                knob->threeWay->getProperties().set ("leverH", true);
             addAndMakeVisible (*knob->threeWay);
             knobs.push_back (std::move (knob));
             continue;
@@ -541,7 +808,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
         if (info.knobs[(size_t) k].isSwitch)
         {
             knob->toggle = std::make_unique<ToggleSwitch>();
-            knob->toggle->setTooltip (knob->label);
+            knob->toggle->setTooltip (tip);
             if (const auto& names = info.knobs[(size_t) k].positionNames; names[0].isNotEmpty())
             {
                 knob->toggle->getProperties().set ("offText", names[0]);
@@ -552,8 +819,11 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 knob->toggle->getProperties().set ("slide", design->switchStyle == PanelDesign::SwitchStyle::slide);
                 knob->toggle->getProperties().set ("slideH", design->switchStyle == PanelDesign::SwitchStyle::slideHorizontal);
                 knob->toggle->getProperties().set ("batH", design->switchStyle == PanelDesign::SwitchStyle::batHorizontal);
+                if (design->switchStyle == PanelDesign::SwitchStyle::rocker)
+                    knob->toggle->getProperties().set ("rocker", (juce::int64) design->rockerColour.getARGB());
                 knob->toggle->getProperties().set ("onLeft", design->switchOnLeft);
                 knob->toggle->getProperties().set ("ink", (juce::int64) design->switchText.getARGB());
+                knob->toggle->getProperties().set ("sleeve", (juce::int64) design->switchSleeve.getARGB());
             }
             knob->toggleAttachment = std::make_unique<juce::ButtonParameterAttachment> (*param, *knob->toggle);
             addAndMakeVisible (*knob->toggle);
@@ -564,7 +834,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
         knob->slider.setDoubleClickReturnValue (true, info.knobs[(size_t) k].defaultValue);
         knob->slider.setPopupDisplayEnabled (true, true, nullptr);
         knob->slider.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
-        knob->slider.setTooltip (knob->label);
+        knob->slider.setTooltip (tip);
         if (design != nullptr)
         {
             using KS = PanelDesign::KnobStyle;
@@ -583,15 +853,31 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 case KS::bossBig: styleName = "bossBig"; break;
                 case KS::bossChecker: styleName = "bossChecker"; break;
                 case KS::jhs: styleName = "jhs"; break;
+                case KS::jhsBlack: styleName = "jhsBlack"; break;
                 case KS::smoothBlack: styleName = "smoothBlack"; break;
                 case KS::klon: styleName = "klon"; break;
                 case KS::fender: styleName = "fender"; break;
                 case KS::trimmer: styleName = "trimmer"; break;
                 case KS::chaseBliss: styleName = "chaseBliss"; break;
+                case KS::chaseBlissBlack: styleName = "chaseBlissBlack"; break;
                 case KS::bossOrange: styleName = "bossOrange"; break;
+                case KS::bossSmall: styleName = "bossSmall"; break;
+                case KS::bossLine: styleName = "bossLine"; break;
                 case KS::fader: styleName = "fader"; break;
                 case KS::spaceEcho: styleName = "spaceEcho"; break;
                 case KS::ssbsWhite: styleName = "ssbsWhite"; break;
+                case KS::barGrip: styleName = "barGrip"; break;
+                case KS::mxr: styleName = "mxr"; break;
+                case KS::eae: styleName = "eae"; break;
+                case KS::fenderAmp: styleName = "fenderAmp"; break;
+                case KS::moog: styleName = "moog"; break;
+                case KS::mantic: styleName = "mantic"; break;
+                case KS::fairfield: styleName = "fairfield"; break;
+                case KS::fairfieldLine: styleName = "fairfieldLine"; break;
+                case KS::wideTop: styleName = "wideTop"; break;
+                case KS::clearBody: styleName = "clearBody"; break;
+                case KS::flatTop: styleName = "flatTop"; break;
+                case KS::faderAcross: styleName = "faderAcross"; break;
                 case KS::lovetone: break;
             }
             knob->slider.getProperties().set ("knobStyle", styleName);
@@ -603,6 +889,13 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 knob->slider.getProperties().set ("faderCapHeight", design->faderCapHeight);
                 knob->slider.getProperties().set ("faderCap", (juce::int64) design->faderCap.getARGB());
                 knob->slider.getProperties().set ("faderSlot", design->faderSlot);
+                knob->slider.setVelocityBasedMode (false);
+            }
+            if (design->styleOf ((size_t) k) == KS::faderAcross)
+            {
+                knob->slider.setSliderStyle (juce::Slider::LinearHorizontal);
+                knob->slider.backwards = std::find (design->backwards.begin(), design->backwards.end(), k) != design->backwards.end();
+                knob->slider.getProperties().set ("faderIndent", juce::roundToInt (design->diameterOf ((size_t) k) * 0.5f) + 3); // half the bead
                 knob->slider.setVelocityBasedMode (false);
             }
             knob->slider.getProperties().set ("knobRing", (juce::int64) design->knobRing.getARGB());
@@ -619,8 +912,36 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
     footswitch.onStateChange = [this] { repaint (ledBounds().expanded (12.0f).toNearestInt()); };
     addAndMakeVisible (footswitch);
 
-    removeButton.setTooltip ("Remove pedal");
-    removeButton.onClick = [this] { processor.removePedalAt (chainIndex); };
+    if (design != nullptr && ! design->lamps.empty())
+    {
+        lampLayer = std::make_unique<PanelLamps> (processor, slot, *design);
+        addAndMakeVisible (*lampLayer);
+    }
+
+    // lights that explain themselves: the panel's own lamps, and the LED over each stomp switch with help
+    if (design != nullptr)
+    {
+        auto addTip = [this] (const juce::String& text, juce::Point<float> at)
+        {
+            lightTips.push_back ({ std::make_unique<LightTip> (text), at });
+            addAndMakeVisible (*lightTips.back().first);
+        };
+        for (const auto& lamp : design->lamps)
+            if (lamp.tip.isNotEmpty())
+                addTip (lamp.tip, lamp.at);
+        bool anyHelp = false;
+        for (const auto& k : info.knobs)
+            anyHelp = anyHelp || k.help.isNotEmpty();
+        for (const auto& fs : extraFootswitches)
+            if (info.knobs[(size_t) fs->index].help.isNotEmpty())
+                addTip (fs->label, designLed (designCentre (fs->index)).getCentre());
+        if (anyHelp)
+        {
+            footswitch.setTooltip ("On: switches the whole pedal in and out.");
+            addTip ("On", ledBounds().getCentre());
+        }
+    }
+
     addAndMakeVisible (removeButton);
 
     if (design != nullptr)
@@ -846,17 +1167,31 @@ juce::Rectangle<float> PedalComponent::designLed (juce::Point<float> footswitchC
 
 void PedalComponent::layoutDesign()
 {
+    if (face != nullptr)
+    {
+        face->setBounds (getLocalBounds());
+        removeButton.setBounds (getWidth() - 20, 1, 18, 18);
+        return;
+    }
     if (liveLayer != nullptr)
         liveLayer->setBounds (getLocalBounds());
+    if (lampLayer != nullptr)
+        lampLayer->setBounds (getLocalBounds());
+    for (auto& [zone, at] : lightTips)
+        zone->setBounds (juce::Rectangle<float> (18.0f, 18.0f).withCentre (at).toNearestInt());
     for (auto& k : knobs)
     {
         const auto c = designCentre (k->index);
         if (k->treadle != nullptr)
             k->treadle->setBounds (design->expressionArea.toNearestInt());
+        else if (k->lit != nullptr)
+            k->lit->setBounds (juce::Rectangle<float> (design->litButtonSize + 10.0f, design->litButtonSize + 10.0f).withCentre (c).toNearestInt());
         else if (k->toggle != nullptr)
-            k->toggle->setBounds (juce::Rectangle<float> (56.0f, 50.0f).withCentre (c).toNearestInt());
+            k->toggle->setBounds (juce::Rectangle<float> (design->switchSize.x, design->switchSize.y).withCentre (c).toNearestInt());
         else if (k->threeWay != nullptr)
             k->threeWay->setBounds (juce::Rectangle<float> (70.0f, 50.0f).withCentre (c).toNearestInt());
+        else if (k->rotary != nullptr && design->buttonRowControl == k->index)
+            k->rotary->setBounds (juce::Rectangle<float> (design->buttonGap * (float) info.knobs[(size_t) k->index].rotaryNames.size(), 44.0f).withCentre (c).toNearestInt());
         else if (k->rotary != nullptr && design->rotaryAsKnob)
         {
             const auto d = design->diameterOf ((size_t) k->index);
@@ -864,6 +1199,12 @@ void PedalComponent::layoutDesign()
         }
         else if (k->rotary != nullptr)
             k->rotary->setBounds (juce::Rectangle<float> (68.0f, 70.0f).withCentre (c.translated (0.0f, 5.0f)).toNearestInt());
+        else if (design->styleOf ((size_t) k->index) == PanelDesign::KnobStyle::faderAcross)
+        {
+            const auto bead = design->diameterOf ((size_t) k->index);
+            k->slider.setBounds (juce::Rectangle<float> (design->faderTravel + 2.0f * (float) (juce::roundToInt (bead * 0.5f) + 3), bead + 6.0f)
+                                     .withCentre (c).toNearestInt());
+        }
         else if (design->styleOf ((size_t) k->index) == PanelDesign::KnobStyle::fader)
         {
             // the slider's own thumb indent (half the cap) above and below the travel
@@ -890,15 +1231,15 @@ void PedalComponent::layoutDesign()
     removeButton.setBounds (getWidth() - 22, 4, 18, 18);
 }
 
-void PedalComponent::paintLed (juce::Graphics& g, juce::Rectangle<float> r, bool on, bool amber) const
+void PedalComponent::paintLed (juce::Graphics& g, juce::Rectangle<float> r, bool on, bool amber, juce::Colour custom) const
 {
-    const auto lit = amber ? juce::Colour (0xffffb52e) : juce::Colour (0xffff3b24);
+    const auto lit = ! custom.isTransparent() ? custom : amber ? juce::Colour (0xffffb52e) : juce::Colour (0xffff3b24);
     if (on)
     {
         g.setColour (lit.withAlpha (0.35f));
         g.fillEllipse (r.expanded (5.0f));
     }
-    g.setColour (on ? lit : (amber ? juce::Colour (0xff4a3410) : juce::Colour (0xff4a1410)));
+    g.setColour (on ? lit : ! custom.isTransparent() ? juce::Colour (0xff3a3b3d) : (amber ? juce::Colour (0xff4a3410) : juce::Colour (0xff4a1410)));
     g.fillEllipse (r);
     g.setColour (juce::Colours::black.withAlpha (0.6f));
     g.drawEllipse (r, 1.0f);
@@ -966,7 +1307,7 @@ void PedalComponent::paintDesign (juce::Graphics& g)
         const auto text = k->label.toUpperCase();
         juce::Rectangle<float> r;
         auto colour = design->inkAt ? design->inkAt (c) : design->labelColour;
-        if (k->treadle != nullptr)
+        if (k->treadle != nullptr || k->lit != nullptr) // (the art names the lit buttons)
             continue;
         if ((k->rotary != nullptr || k->toggle != nullptr || k->threeWay != nullptr) && ! design->printSwitchLabels)
             continue;
@@ -1016,7 +1357,13 @@ void PedalComponent::paintDesign (juce::Graphics& g)
     for (auto& fs : extraFootswitches)
     {
         const auto led = designLed (designCentre (fs->index));
-        paintLed (g, led, fs->button.getToggleState(), true);
+        if (! design->footswitchLeds) {}
+        else if (! fs->button.getToggleState() && ! design->footswitchLedOffColour.isTransparent())
+            paintLed (g, led, true, true, design->footswitchLedOffColour);
+        else
+            paintLed (g, led, fs->button.getToggleState(), true, design->footswitchLedColour);
+        if (! design->printFootswitchLabels)
+            continue;
         g.setColour (inkAt (led.getCentre()));
         g.drawText (fs->label.toUpperCase(), led.withSizeKeepingCentre (90.0f, 12.0f).translated (0.0f, -13.0f), juce::Justification::centred);
     }
@@ -1030,20 +1377,5 @@ void PedalComponent::paintDesign (juce::Graphics& g)
         g.setColour (juce::Colour (0xff3c3d40));
         g.drawLine (pt.x - 2.0f, pt.y - 2.0f, pt.x + 2.0f, pt.y + 2.0f, 1.0f);
     }
-}
-
-void PedalComponent::mouseDown (const juce::MouseEvent& e)
-{
-    board.beginDrag (*this, e.getEventRelativeTo (&board));
-}
-
-void PedalComponent::mouseDrag (const juce::MouseEvent& e)
-{
-    board.continueDrag (*this, e.getEventRelativeTo (&board));
-}
-
-void PedalComponent::mouseUp (const juce::MouseEvent& e)
-{
-    board.endDrag (*this, e.getEventRelativeTo (&board));
 }
 } // namespace pe

@@ -43,10 +43,130 @@ inline void arrow (juce::Graphics& g, Pt c, bool up, juce::Colour colour)
     g.setColour (colour);
     g.fillPath (p);
 }
+
+//==============================================================================
+// The Drop Tune side of the Whammy DT, after the drawing and cover photo in its manual: the settings
+// climb away from the selector above it (SHIFT UP) and fall away below it (SHIFT DOWN).
+constexpr float dropSeam = 354.0f;
+const Rect dropFrame { 363.0f, 19.0f, 180.0f, 173.0f };
+const Pt dropSelector { 453.0f, 105.5f }, dropSwitch { 508.0f, 264.0f }, momentarySwitch { 508.0f, 370.0f };
+const Pt whammySwitch { 243.0f, 366.0f }, onSwitch { 311.0f, 366.0f };
+constexpr float switchLedRise = 36.0f;
+
+/** The pill of Drop Tune setting i (0 = Down Oct + Dry .. 17 = Up Oct + Dry). */
+inline Rect dropPill (int i)
+{
+    const bool up = i >= 9;
+    const int column = up ? i - 9 : 8 - i; // 0 = one semitone .. 8 = Oct + Dry
+    const float width = column < 7 ? 15.0f : column == 7 ? 25.0f : 31.0f;
+    const float x = 367.0f + 16.4f * (float) juce::jmin (column, 7) + (column == 8 ? 26.4f : 0.0f);
+    const float away = 20.0f + 4.4f * (float) column; // from the middle of the frame
+    return Rect (width, 27.0f).withCentre ({ x + width * 0.5f, dropSelector.y + (up ? -away : away) });
+}
+
+/** Its LED: at the end that faces the selector. */
+inline Pt dropLed (int i)
+{
+    const auto r = dropPill (i);
+    return { r.getCentreX(), i >= 9 ? r.getBottom() - 6.0f : r.getY() + 6.0f };
+}
+
+/** The selected setting's LED, white-hot in the middle so it shows on the red pills too. */
+inline void dropLit (juce::Graphics& g, int i)
+{
+    const auto c = dropLed (i);
+    led (g, c, true, 2.8f);
+    g.setColour (juce::Colour (0xffffe9d8));
+    g.fillEllipse (Rect (3.4f, 3.4f).withCentre (c));
+    g.setColour (juce::Colours::white.withAlpha (0.9f));
+    g.drawRoundedRectangle (dropPill (i), 6.5f, 1.3f);
+}
+
+/** The "DT" under the Whammy logo: square letters, the T's stem an arrow pointing down. */
+inline juce::Path dtLogo (Rect r)
+{
+    juce::Path p;
+    const float h = r.getHeight() * 0.72f, bar = h * 0.3f, w = r.getWidth();
+    juce::Path d, hole;
+    d.startNewSubPath (0.0f, 0.0f);
+    for (auto q : { Pt (w * 0.38f, 0.0f), Pt (w * 0.46f, h * 0.22f), Pt (w * 0.46f, h * 0.78f), Pt (w * 0.38f, h), Pt (0.0f, h) })
+        d.lineTo (q);
+    d.closeSubPath();
+    d.addRectangle (bar, bar, w * 0.46f - 2.0f * bar, h - 2.0f * bar);
+    d.setUsingNonZeroWinding (false);
+    juce::Path t;
+    const float stem = w * 0.76f, half = bar * 0.55f, head = r.getHeight();
+    t.startNewSubPath (w * 0.51f, 0.0f);
+    for (auto q : { Pt (w, 0.0f), Pt (w, bar), Pt (stem + half, bar), Pt (stem + half, head * 0.62f), Pt (stem + half * 2.9f, head * 0.62f), Pt (stem, head),
+                    Pt (stem - half * 2.9f, head * 0.62f), Pt (stem - half, head * 0.62f), Pt (stem - half, bar), Pt (w * 0.51f, bar) })
+        t.lineTo (q);
+    t.closeSubPath();
+    p.addPath (d);
+    p.addPath (t);
+    p.setUsingNonZeroWinding (false);
+    p.applyTransform (juce::AffineTransform::translation (r.getX(), r.getY()));
+    return p;
+}
+
+/** Everything printed on the Drop Tune side. */
+inline void dropArt (juce::Graphics& g, juce::Colour red, juce::Colour panelBlack, juce::Colour grey, juce::Colour white)
+{
+    // where the Whammy V's box ends and this side begins
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillRect (Rect (dropSeam, 0.0f, 1.2f, 430.0f));
+    g.setColour (juce::Colours::white.withAlpha (0.14f));
+    g.fillRect (Rect (dropSeam + 1.2f, 0.0f, 1.0f, 430.0f));
+
+    // the panel: red above, black below
+    g.setColour (grey);
+    g.fillRoundedRectangle (dropFrame, 3.0f);
+    const auto inner = dropFrame.reduced (3.0f);
+    g.setColour (red);
+    g.fillRect (inner);
+    g.setColour (panelBlack);
+    g.fillRect (inner.withTop (dropSelector.y));
+
+    const auto title = font ("Arial", 10.0f, true);
+    print (g, "SHIFT UP", title, white, { 369.0f, 25.0f, 80.0f, 12.0f }, juce::Justification::centredLeft);
+    print (g, "SHIFT DOWN", title, white, { 369.0f, 174.0f, 80.0f, 12.0f }, juce::Justification::centredLeft);
+
+    for (int i = 0; i < pe::whammy::numDrops; ++i)
+    {
+        const auto r = dropPill (i);
+        const bool up = i >= 9;
+        const int st = std::abs (pe::whammy::dropSemitones (i));
+        g.setColour (up ? panelBlack : red);
+        g.fillRoundedRectangle (r, 6.5f);
+        auto words = up ? r.withTrimmedBottom (10.5f) : r.withTrimmedTop (10.5f);
+        if (pe::whammy::dropAddsDry (i))
+        {
+            const auto small = font ("Arial", 8.0f, true);
+            print (g, "OCT", small, white, words.removeFromTop (words.getHeight() * 0.5f).translated (0.0f, up ? 1.0f : 0.0f));
+            print (g, "+DRY", small, white, words.translated (0.0f, up ? 0.0f : -1.0f));
+        }
+        else
+            print (g, st == 12 ? juce::String ("OCT") : juce::String (st), font ("Arial", st == 12 ? 10.0f : 11.5f, true), white, words);
+        led (g, dropLed (i), false, 2.4f);
+    }
+
+    const auto logo = dtLogo ({ 371.0f, 203.0f, 74.0f, 41.0f });
+    g.setColour (juce::Colour (0xff101012));
+    g.strokePath (logo, juce::PathStrokeType (5.0f, juce::PathStrokeType::mitered));
+    g.setColour (white);
+    g.fillPath (logo);
+
+    const auto name = font ("Arial", 11.0f, true);
+    print (g, "DROP TUNE", name, white, { 384.0f, 258.0f, 92.0f, 13.0f }, juce::Justification::centredRight);
+    print (g, "MOMENTARY", name, white, { 384.0f, 364.0f, 92.0f, 13.0f }, juce::Justification::centredRight);
+}
+
+/** A stomp switch's status light, as the panel's own bypass LED. */
+inline void statusLed (juce::Graphics& g, Pt stomp, bool on) { led (g, stomp.translated (0.0f, -switchLedRise), on, 4.5f); }
 } // namespace whammyPanel
 
 /** DigiTech Whammy V (5th gen), from the user's photo, plus a small plate for the Whammy II
-    switch and the II's Mix knob in the empty red space above the footswitch: red box, black rubber
+    switch and the II's Mix knob in the empty red space above the footswitch, and the Whammy DT's
+    Drop Tune side added on the right: red box, black rubber
     treadle with the red WHAMMY plate down it, the Harmony / Whammy LED columns either side of the
     Classic / Chords toggle and the selector knob, the Detune row, the logo. */
 static PanelDesign digitechWhammy()
@@ -54,7 +174,7 @@ static PanelDesign digitechWhammy()
     using namespace whammyPanel;
     static const juce::Colour red (0xffd0202a), panelBlack (0xff121214), grey (0xffd6d6d6), white (0xfff4f4f4);
     PanelDesign d;
-    d.width = 360;
+    d.width = 554;
     d.height = 426;
     d.at = {
         { 111, 210 }, // Treadle (drawn by the treadle control over expressionArea)
@@ -62,20 +182,27 @@ static PanelDesign digitechWhammy()
         { 277, 55 },  // Classic / Chords
         { 245, 282 }, // Model II / V
         { 309, 280 }, // II Mix
+        dropSelector,
+        dropSwitch,
+        momentarySwitch,
+        whammySwitch,
     };
     d.expressionControl = 0;
     d.expressionArea = { 30.0f, 12.0f, 162.0f, 396.0f };
     d.expressionPlate = red;
     d.expressionLogo = "Whammy";
-    d.bypassAt = { 305, 370 };
-    d.ledAt = Pt (305, 333);
+    d.bypassAt = onSwitch;
+    d.footswitchLedRise = switchLedRise;
+    d.footswitchLeds = false; // drawn below: Drop Tune's also follows MOMENTARY, which has none
+    d.printFootswitchLabels = false;
     d.ledCaption = false;
     d.screws = false;
     d.knobStyle = PanelDesign::KnobStyle::smoothBlack;
-    d.knobDiameters = { 0.0f, 30.0f, 0.0f, 0.0f, 24.0f };
+    d.knobDiameters = { 0.0f, 30.0f, 0.0f, 0.0f, 24.0f, 30.0f };
     d.rotaryAsKnob = true;
     d.rotaryFirstDeg = -150.0f;
     d.rotaryStepDeg = 15.0f;
+    d.rotaryAngles[5] = { 110.0f, 320.0f / (float) (pe::whammy::numDrops - 1) }; // clockwise from Down Oct + Dry, lower right
     d.switchStyle = PanelDesign::SwitchStyle::bat;
     d.switchText = juce::Colours::transparentBlack; // the art prints CLASSIC / CHORDS and II / V
     d.printKnobLabels = false;
@@ -198,8 +325,15 @@ static PanelDesign digitechWhammy()
         print (g, "DRY", font ("Arial", 5.5f, true), grey, { 287.0f, 298.0f, 14.0f, 7.0f });
         print (g, "WET", font ("Arial", 5.5f, true), grey, { 317.0f, 298.0f, 14.0f, 7.0f });
 
+        // the stomp switches' names
+        const auto name = font ("Arial", 11.0f, true);
+        print (g, "WHAMMY", name, white, { 213.0f, 394.0f, 60.0f, 13.0f });
+        print (g, "ON", name, white, { 281.0f, 394.0f, 60.0f, 13.0f });
+
+        dropArt (g, red, panelBlack, grey, white);
+
         // the screws round the top
-        for (auto p : { Pt (225, 9), Pt (348, 102), Pt (12, 102), Pt (12, 365), Pt (348, 366) })
+        for (auto p : { Pt (225, 9), Pt (348, 102), Pt (12, 102), Pt (12, 365), Pt (348, 366), Pt (453, 9), Pt (545, 264), Pt (545, 370) })
         {
             g.setColour (juce::Colour (0xff1a1a1c));
             g.fillEllipse (Rect (7.0f, 7.0f).withCentre (p));
@@ -210,10 +344,13 @@ static PanelDesign digitechWhammy()
 
     d.live = [] (juce::Graphics& g, const std::vector<float>& v)
     {
-        if (v.size() < 4)
+        if (v.size() < 9)
             return;
         const int sel = pe::rotaryIndex (v[1], pe::whammy::numSettings);
         led (g, ledFor (sel), true);
+        dropLit (g, pe::rotaryIndex (v[5], pe::whammy::numDrops));
+        statusLed (g, dropSwitch, pe::DigiTechWhammy::dropSounds (v[6], v[7]));
+        statusLed (g, whammySwitch, v[8] >= 0.5f);
 
         // the model switch's LEDs, and a note when the II never had the chosen setting
         const bool isII = v[3] < 0.5f;

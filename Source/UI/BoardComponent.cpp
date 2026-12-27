@@ -1,6 +1,7 @@
 #include "BoardComponent.h"
 #include "PedalLookAndFeel.h"
 #include "PluginProcessor.h"
+#include "RoutingTiles.h"
 
 namespace pe
 {
@@ -8,101 +9,60 @@ namespace
 {
 constexpr int addTileWidth = 110;
 constexpr int addTileHeight = 300;
+constexpr float pathYA = 15.0f, pathYB = 36.0f; // the two paths' lines above a split board
 
-// ---- "Add Pedal" menu folders -------------------------------------------------
-
-/** Effect-type folders, in the order they appear in the menu. */
-const juce::StringArray& effectTypeOrder()
+/** Where in the row the first pedal with a loop stands. */
+int firstLoopAt (const BoardRow& row)
 {
-    static const juce::StringArray order { "Boost & Utility", "Overdrive", "Distortion", "Fuzz",
-                                           "Filter", "Modulation", "Pitch", "Delay", "Other" };
-    return order;
+    for (int i = 0; i < (int) row.items.size(); ++i)
+        if (BoardRow::isPedal (row.items[(size_t) i]) && row.find (BoardRow::receiveOf (row.items[(size_t) i])) >= 0)
+            return i;
+    return -1;
+}
+} // namespace
+
+static juce::File& settingsFileForTests()
+{
+    static juce::File file;
+    return file;
 }
 
-/** Which effect-type folder a pedal goes in. New pedals: add a line here (unlisted ones land in "Other"). */
-juce::String effectTypeFor (const juce::String& id)
-{
-    static const std::map<juce::String, juce::String> types {
-        { "cleanboost", "Boost & Utility" },
-        { "testdrive", "Boost & Utility" },
+void keepUiSettingsIn (const juce::File& file) { settingsFileForTests() = file; }
 
-        { "hktubefactor", "Overdrive" },
-        { "marshallbluesbreaker", "Overdrive" },
-        { "bossod3", "Overdrive" },
-        { "tkogoxforddrive", "Overdrive" },
-        { "lovetonebrownsource", "Overdrive" },
-        { "ehxdoublemuff", "Overdrive" },
-        { "kloncentaur", "Overdrive" },
-        { "tkogeq201", "Overdrive" },
-
-        { "tech21xxl", "Distortion" },
-        { "marshallguvnor", "Distortion" },
-        { "bixonicexpandora", "Distortion" },
-        { "bosshm2", "Distortion" },
-        { "fendergodzilla", "Distortion" },
-
-        { "lovetonebigcheese", "Fuzz" },
-        { "rogermayeraxisfuzz", "Fuzz" },
-        { "rogermayeroctavia", "Fuzz" },
-        { "solasoundmk4hybrid", "Fuzz" },
-        { "devievershoegazer", "Fuzz" },
-        { "zvexfuzzfactory", "Fuzz" },
-        { "zvexfuzzfactory7", "Fuzz" },
-        { "jhsmuffuletta", "Fuzz" },
-        { "ssbsmini", "Fuzz" },
-
-        { "lovetonemeatball", "Filter" },
-        { "ehxmicrosynth", "Filter" },
-
-        { "lovetonedoppelganger", "Modulation" },
-        { "lovetonewobulator", "Modulation" },
-        { "lovetoneringstinger", "Modulation" },
-        { "lovetoneflange", "Modulation" },
-        { "ehxsmallstone", "Modulation" },
-        { "ehxbadstone", "Modulation" },
-        { "ehxsmallclone", "Modulation" },
-        { "ehxechoflanger", "Modulation" },
-        { "eqdrainbowmachine", "Modulation" },
-
-        { "digitechwhammy", "Pitch" },
-
-        { "ibanezde7", "Delay" },
-        { "ehxdeluxememoryman", "Delay" },
-        { "mtlasmcountto5", "Delay" },
-        { "chaseblissmood", "Delay" },
-    };
-    const auto it = types.find (id);
-    return it != types.end() ? it->second : juce::String ("Other");
-}
-
-/** The built-in pedals' "maker" text isn't a real brand: they share one folder, listed last. */
-juce::String makerFolderFor (const PedalInfo& info)
-{
-    return (info.maker == "Utility" || info.maker == "Placeholder") ? juce::String ("Utility") : info.maker;
-}
-
-/** Remembered across sessions and projects (not saved in presets). */
 juce::PropertiesFile& uiSettings()
 {
-    static juce::PropertiesFile file ([]
+    static juce::PropertiesFile file = []
     {
         juce::PropertiesFile::Options o;
         o.applicationName = "Pedal Emulator";
         o.filenameSuffix = ".settings";
         o.osxLibrarySubFolder = "Application Support";
         o.folderName = "Pedal Emulator";
-        return o;
-    }());
+        return settingsFileForTests() == juce::File() ? juce::PropertiesFile (o) : juce::PropertiesFile (settingsFileForTests(), o);
+    }();
     return file;
 }
 
-bool sortAddMenuByType() { return uiSettings().getBoolValue ("addMenuByType", false); }
-void setSortAddMenuByType (bool byType)
+//==============================================================================
+void BoardItem::mouseDown (const juce::MouseEvent& e)
 {
-    uiSettings().setValue ("addMenuByType", byType);
-    uiSettings().saveIfNeeded();
+    if (e.mods.isPopupMenu())
+    {
+        board.showMenuFor (*this);
+        return;
+    }
+    beginDragAutoRepeat (25); // keeps a board that's scrolling under a still mouse moving
+    board.beginDrag (*this, e.getEventRelativeTo (&board));
 }
-} // namespace
+
+void BoardItem::mouseDrag (const juce::MouseEvent& e) { board.continueDrag (*this, e.getEventRelativeTo (&board)); }
+void BoardItem::mouseUp (const juce::MouseEvent& e) { board.endDrag (*this, e.getEventRelativeTo (&board)); }
+
+void BoardItem::mouseDoubleClick (const juce::MouseEvent&)
+{
+    if (board.onZoomIn)
+        board.onZoomIn (index);
+}
 
 //==============================================================================
 void AddPedalTile::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)
@@ -132,55 +92,224 @@ void AddPedalTile::paintButton (juce::Graphics& g, bool isMouseOver, bool isButt
 }
 
 //==============================================================================
-BoardComponent::BoardComponent (PedalProcessor& p) : processor (p)
+void PathTag::setPath (bool b)
 {
-    addTile.onClick = [this] { showAddMenu(); };
-    addTile.setTooltip ("Add a pedal to the end of the chain");
+    onB = b;
+    setTooltip (b ? "On path B. Click to move this pedal to path A." : "On path A. Click to move this pedal to path B.");
+    repaint();
+}
+
+void PathTag::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.5f);
+    const auto colour = onB ? pathColourB : pathColourA;
+    g.setColour (colour.withMultipliedBrightness (isButtonDown ? 0.8f : isMouseOver ? 1.2f : 1.0f));
+    g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+    g.setColour (juce::Colour (0xff141416));
+    g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+    g.drawText (onB ? "B" : "A", getLocalBounds(), juce::Justification::centred);
+}
+
+//==============================================================================
+/** Drawn over the board: the place a pedal from the browser would land, or the pedal it would replace. */
+class BoardComponent::Marker final : public juce::Component
+{
+public:
+    explicit Marker (const BoardComponent& b) : board (b) { setInterceptsMouseClicks (false, false); }
+
+    void set (Drop newDrop, int newSwapTarget)
+    {
+        if (drop == newDrop && swapTarget == newSwapTarget)
+            return;
+        drop = newDrop;
+        swapTarget = newSwapTarget;
+        repaint();
+    }
+    Drop getDrop() const { return drop; }
+    int getSwapTarget() const { return swapTarget; }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto& row = board.items;
+        if (juce::isPositiveAndBelow (swapTarget, row.size()))
+            outline (g, row[swapTarget]->getBounds(), "SWAPPING");
+        if (drop.index < 0)
+            return;
+        if (drop.replaces && juce::isPositiveAndBelow (drop.index, row.size()))
+        {
+            outline (g, row[drop.index]->getBounds(), "SWAP");
+            return;
+        }
+        if (const auto* loop = drop.index < row.size() ? board.emptyLoopBefore (*row[drop.index]) : nullptr)
+        {
+            outline (g, loop->getBounds(), "IN THE LOOP");
+            return;
+        }
+        const auto x = (float) (drop.index < row.size() ? row[drop.index]->getX() : board.addTile.getX()) - (float) spacing * 0.5f;
+        const auto line = juce::Rectangle<float> (x - 2.5f, (float) board.routeHeight() + 10.0f, 5.0f, (float) (getHeight() - board.routeHeight() - board.loopHeight()) - 20.0f);
+        g.setColour (Palette::accent.withAlpha (0.3f));
+        g.fillRoundedRectangle (line.expanded (5.0f, 4.0f), 7.0f);
+        g.setColour (Palette::accent);
+        g.fillRoundedRectangle (line, 2.5f);
+    }
+
+private:
+    static void outline (juce::Graphics& g, juce::Rectangle<int> pedal, const juce::String& text)
+    {
+        const auto r = pedal.toFloat().expanded (3.0f);
+        g.setColour (Palette::accent.withAlpha (0.22f));
+        g.fillRoundedRectangle (r, 11.0f);
+        g.setColour (Palette::accent);
+        g.drawRoundedRectangle (r, 11.0f, 4.0f);
+        const auto pill = juce::Rectangle<float> (juce::jmin (112.0f, r.getWidth() - 12.0f), 30.0f).withCentre (r.getCentre());
+        g.setColour (juce::Colour (0xf0141416));
+        g.fillRoundedRectangle (pill, 15.0f);
+        g.setColour (Palette::accent);
+        g.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
+        g.drawFittedText (text, pill.reduced (6.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1);
+    }
+
+    const BoardComponent& board;
+    Drop drop;
+    int swapTarget = -1;
+};
+
+//==============================================================================
+BoardComponent::BoardComponent (PedalProcessor& p) : processor (p), marker (std::make_unique<Marker> (*this))
+{
+    addTile.onClick = [this] { if (onBrowse) onBrowse(); };
+    addTile.setTooltip ("Choose a pedal to add");
     addAndMakeVisible (addTile);
+    addAndMakeVisible (*marker);
     rebuild();
 }
+
+BoardComponent::~BoardComponent() = default;
 
 void BoardComponent::rebuild()
 {
     juce::Desktop::getInstance().getAnimator().cancelAllAnimations (false);
     dragging = nullptr;
-    pedals.clear();
+    tags.clear();
+    loops.clear();
+    shownAt.clear();
+    items.clear();
+    marker->set ({}, -1);
 
-    const auto chain = processor.getChain();
-    for (int i = 0; i < (int) chain.size(); ++i)
+    const auto row = processor.getRow();
+    isSplit = row.isSplit();
+    for (int i = 0; i < (int) row.items.size(); ++i)
     {
-        if (processor.getSlotType (chain[(size_t) i]) < 0)
+        const auto code = row.items[(size_t) i];
+        BoardItem* item = nullptr;
+        if (code == BoardRow::splitter)
+            item = items.add (new SplitterTile (processor, *this, i));
+        else if (code == BoardRow::mixer)
+            item = items.add (new MixerTile (processor, *this, i));
+        else if (BoardRow::isReceive (code))
+            item = items.add (new ReceiveTile (processor, *this, code, i, loopColour (row.find (BoardRow::ownerOf (code)) == firstLoopAt (row) ? 0 : 1)));
+        else if (processor.getSlotType (code) >= 0)
+            item = items.add (new PedalComponent (processor, *this, code, i));
+        if (item == nullptr)
             continue;
+        addAndMakeVisible (item);
 
-        auto* pedal = pedals.add (new PedalComponent (processor, *this, chain[(size_t) i], i));
-        addAndMakeVisible (pedal);
+        if (BoardRow::isPedal (code) && row.isBetween (i))
+        {
+            auto tag = std::make_unique<PathTag>();
+            const bool onB = (row.onB >> code & 1u) != 0;
+            tag->setPath (onB);
+            tag->onClick = [this, code, onB] { processor.setPath (code, onB ? 0 : 1); };
+            addAndMakeVisible (*tag);
+            tags.emplace_back (item, std::move (tag));
+        }
     }
 
+    findLoops (row);
     addTile.setEnabled (! processor.isBoardFull());
     addTile.toFront (false);
+    marker->toFront (false);
     layout (nullptr, -1, false);
+    repaint();
+}
+
+BoardItem* BoardComponent::find (int code) const
+{
+    for (auto* item : items)
+        if (item->getItem() == code)
+            return item;
+    return nullptr;
+}
+
+/** The loops from left to right, what's in them, and which row each one's cable takes underneath. */
+void BoardComponent::findLoops (const BoardRow& row)
+{
+    numLanes = 0;
+    for (auto* from : items)
+    {
+        auto* const to = BoardRow::isPedal (from->getItem()) ? find (BoardRow::receiveOf (from->getItem())) : nullptr;
+        if (to == nullptr)
+            continue;
+        Loop loop;
+        loop.from = from;
+        loop.to = to;
+        loop.colour = loopColour ((int) loops.size());
+        for (auto* item : items)
+            if (row.isInLoop (item->getIndex(), from->getItem()))
+                loop.inside.push_back (item);
+        for (const auto& outer : loops) // one that opens before this one closes keeps the lower row
+            if (outer.to->getIndex() > from->getIndex())
+                loop.lane = juce::jmax (loop.lane, outer.lane + 1);
+        numLanes = juce::jmax (numLanes, loop.lane + 1);
+        if (loop.inside.empty())
+        {
+            loop.empty = std::make_unique<EmptyLoopTile> (loop.colour);
+            loop.empty->onClick = [this, to] { if (onBrowseFor) onBrowseFor (to->getIndex()); };
+            addAndMakeVisible (*loop.empty);
+        }
+        loops.push_back (std::move (loop));
+    }
+}
+
+EmptyLoopTile* BoardComponent::emptyLoopBefore (const BoardItem& item) const
+{
+    for (const auto& loop : loops)
+        if (loop.to == &item)
+            return loop.empty.get();
+    return nullptr;
 }
 
 int BoardComponent::getRequiredWidth() const
 {
     auto w = sidePad * 2 + addTileWidth;
-    for (auto* p : pedals)
-        w += p->getWidth() + spacing;
+    for (auto* item : items)
+        w += item->getWidth() + spacing + (emptyLoopBefore (*item) != nullptr ? EmptyLoopTile::width + spacing : 0);
     return w;
+}
+
+int BoardComponent::getRequiredHeight() const
+{
+    auto h = addTileHeight;
+    for (auto* item : items)
+        h = juce::jmax (h, item->getHeight());
+    return h + 16 + routeHeight() + loopHeight();
 }
 
 void BoardComponent::resized()
 {
+    marker->setBounds (getLocalBounds());
     layout (dragging, dragging != nullptr ? dropIndexFor (*dragging) : -1, false);
 }
 
-void BoardComponent::layout (PedalComponent* draggingPedal, int gapIndex, bool animate)
+void BoardComponent::layout (BoardItem* lifted, int gapIndex, bool animate)
 {
     auto& animator = juce::Desktop::getInstance().getAnimator();
 
     const auto total = getRequiredWidth() - sidePad * 2;
     auto x = juce::jmax (sidePad, (getWidth() - total) / 2);
-    const auto centreY = getHeight() / 2;
+    const auto centreY = routeHeight() + (getHeight() - routeHeight() - loopHeight()) / 2;
 
     int index = 0;
     auto place = [&] (juce::Component& c, int w, int h)
@@ -193,45 +322,101 @@ void BoardComponent::layout (PedalComponent* draggingPedal, int gapIndex, bool a
         x += w + spacing;
     };
 
-    for (auto* p : pedals)
+    for (auto* item : items)
     {
-        if (p == draggingPedal)
+        if (item == lifted)
             continue;
 
-        if (index == gapIndex && draggingPedal != nullptr)
-            x += draggingPedal->getWidth() + spacing;
+        const bool gapHere = index == gapIndex && lifted != nullptr;
+        if (gapHere)
+            x += lifted->getWidth() + spacing;
+        if (auto* empty = emptyLoopBefore (*item))
+        {
+            empty->setVisible (! gapHere); // what's being dragged is about to fill it
+            if (! gapHere)
+                place (*empty, EmptyLoopTile::width, EmptyLoopTile::height);
+        }
 
-        place (*p, p->getWidth(), p->getHeight());
+        place (*item, item->getWidth(), item->getHeight());
         ++index;
     }
 
-    if (draggingPedal != nullptr && gapIndex >= index)
-        x += draggingPedal->getWidth() + spacing;
+    if (lifted != nullptr && gapIndex >= index)
+        x += lifted->getWidth() + spacing;
 
     place (addTile, addTileWidth, addTileHeight);
+    placeTags();
 }
 
-int BoardComponent::dropIndexFor (const PedalComponent& draggingPedal) const
+void BoardComponent::childBoundsChanged (juce::Component* child)
 {
-    const auto centre = draggingPedal.getBounds().getCentreX();
-    int index = 0;
-    for (auto* p : pedals)
-        if (p != &draggingPedal && p->getChainIndex() != draggingPedal.getChainIndex()
-            && (p->getX() + p->getWidth() / 2) < centre)
-            ++index;
+    auto* item = dynamic_cast<BoardItem*> (child);
+    if ((! isSplit && loops.empty()) || item == nullptr)
+        return;
+    placeTags(); // the paths and the loops follow the pedals as they slide
+    repaint (0, 0, getWidth(), routeHeight());
+    repaint (0, getHeight() - loopHeight(), getWidth(), loopHeight());
+    // and just what's drawn round this one: the cables down to it, the mat under it, where it was and is
+    for (const auto& r : { std::exchange (shownAt[item->getIndex()], item->getBounds()), item->getBounds() })
+    {
+        repaint (r.getCentreX() - 5, routeHeight(), 10, juce::jmax (0, r.getY() + 6 - routeHeight()));
+        if (! loops.empty())
+            repaint (r.getX() - spacing, routeHeight(), r.getWidth() + 2 * spacing, getHeight() - routeHeight());
+    }
+}
+
+void BoardComponent::placeTags()
+{
+    for (auto& [item, tag] : tags)
+        tag->setBounds (juce::Rectangle<float> (34.0f, 21.0f).withCentre ({ (float) item->getBounds().getCentreX(), tag->isOnB() ? pathYB : pathYA }).toNearestInt());
+}
+
+//==============================================================================
+// Dragging along the row
+
+int BoardComponent::dropIndexFor (const BoardItem& lifted) const
+{
+    const auto centre = lifted.getBounds().getCentreX();
+    int index = 0, splitterAt = -1, mixerAt = -1, place = 0;
+    for (auto* item : items)
+    {
+        if (item == &lifted)
+            continue;
+        if (item->getItem() == BoardRow::splitter) splitterAt = place;
+        if (item->getItem() == BoardRow::mixer) mixerAt = place;
+        if (item->getBounds().getCentreX() < centre)
+            index = place + 1;
+        ++place;
+    }
+    if (lifted.getItem() == BoardRow::splitter && mixerAt >= 0) // the Splitter stays left of the Mixer
+        index = juce::jmin (index, mixerAt);
+    if (lifted.getItem() == BoardRow::mixer)
+        index = juce::jmax (index, splitterAt + 1);
+    if (BoardRow::isReceive (lifted.getItem())) // and a RECEIVE right of its pedal
+        if (const auto* owner = find (BoardRow::ownerOf (lifted.getItem())))
+            index = juce::jmax (index, owner->getIndex() + 1);
     return index;
 }
 
-void BoardComponent::beginDrag (PedalComponent& pedal, const juce::MouseEvent& e)
+void BoardComponent::scrollNear (juce::Point<int> where)
 {
-    dragging = &pedal;
-    dragStarted = false;
-    dragOffsetX = e.x - pedal.getX();
+    if (auto* viewport = findParentComponentOfClass<juce::Viewport>())
+    {
+        const auto inView = viewport->getLocalPoint (this, where);
+        viewport->autoScroll (inView.x, inView.y, 50, 14);
+    }
 }
 
-void BoardComponent::continueDrag (PedalComponent& pedal, const juce::MouseEvent& e)
+void BoardComponent::beginDrag (BoardItem& item, const juce::MouseEvent& e)
 {
-    if (dragging != &pedal)
+    dragging = &item;
+    dragStarted = false;
+    dragOffsetX = e.x - item.getX();
+}
+
+void BoardComponent::continueDrag (BoardItem& item, const juce::MouseEvent& e)
+{
+    if (dragging != &item)
         return;
 
     if (! dragStarted)
@@ -240,23 +425,24 @@ void BoardComponent::continueDrag (PedalComponent& pedal, const juce::MouseEvent
             return;
 
         dragStarted = true;
-        pedal.toFront (false);
-        pedal.setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        item.toFront (false);
+        item.setMouseCursor (juce::MouseCursor::DraggingHandCursor);
     }
 
-    const auto maxX = juce::jmax (0, getWidth() - pedal.getWidth());
-    pedal.setTopLeftPosition (juce::jlimit (0, maxX, e.x - dragOffsetX), pedal.getY());
-    layout (&pedal, dropIndexFor (pedal), true);
+    scrollNear (e.getPosition());
+    const auto maxX = juce::jmax (0, getWidth() - item.getWidth());
+    item.setTopLeftPosition (juce::jlimit (0, maxX, e.x - dragOffsetX), item.getY());
+    layout (&item, dropIndexFor (item), true);
 }
 
-void BoardComponent::endDrag (PedalComponent& pedal, const juce::MouseEvent&)
+void BoardComponent::endDrag (BoardItem& item, const juce::MouseEvent&)
 {
-    if (dragging != &pedal)
+    if (dragging != &item)
         return;
 
-    pedal.setMouseCursor (juce::MouseCursor::NormalCursor);
-    const auto from = pedal.getChainIndex();
-    const auto to = dragStarted ? dropIndexFor (pedal) : from;
+    item.setMouseCursor (juce::MouseCursor::NormalCursor);
+    const auto from = item.getIndex();
+    const auto to = dragStarted ? dropIndexFor (item) : from;
     dragging = nullptr;
     dragStarted = false;
 
@@ -266,71 +452,113 @@ void BoardComponent::endDrag (PedalComponent& pedal, const juce::MouseEvent&)
         layout (nullptr, -1, true);
 }
 
-void BoardComponent::showAddMenu()
+void BoardComponent::showMenuFor (BoardItem& item)
 {
-    // Pedals go into submenus by manufacturer or by effect type; menu ids are type index + 1.
-    constexpr int sortByMakerId = 100000, sortByTypeId = 100001;
-    const bool byType = sortAddMenuByType();
-    const auto& types = getPedalTypes();
-
-    juce::StringArray folders;
-    if (byType)
+    enum { swap = 1, remove, toA, toB, splitHere, loopAll, loopNone };
+    const auto code = item.getItem(), index = item.getIndex();
+    const auto row = processor.getRow();
+    // a pedal with a loop, or that loop's RECEIVE
+    const auto owner = BoardRow::isReceive (code) ? BoardRow::ownerOf (code) : row.find (BoardRow::receiveOf (code)) >= 0 ? code : -1;
+    juce::PopupMenu menu;
+    const auto addLoopItems = [&]
     {
-        for (const auto& t : effectTypeOrder())
-            folders.add (t);
+        auto all = row;
+        all.items.erase (all.items.begin() + all.find (BoardRow::receiveOf (owner)));
+        all.tidy (1u << owner); // (a RECEIVE that's missing comes back as far along as it can be)
+        const auto at = row.find (BoardRow::receiveOf (owner));
+        menu.addItem (loopAll, "Put everything after it in the loop", at != all.find (BoardRow::receiveOf (owner)));
+        menu.addItem (loopNone, "Take everything out of the loop", at != row.find (owner) + 1);
+    };
+    if (BoardRow::isPedal (code))
+    {
+        const auto name = getPedalTypes()[(size_t) processor.getSlotType (code)].info.name;
+        menu.addSectionHeader (name);
+        menu.addItem (swap, "Swap for another pedal...");
+        if (row.isBetween (index))
+            menu.addItem ((row.onB >> code & 1u) != 0 ? toA : toB, (row.onB >> code & 1u) != 0 ? "Move to path A" : "Move to path B");
+        else if (! row.isSplit())
+            menu.addItem (splitHere, "Split the signal from here");
+        if (owner >= 0)
+        {
+            menu.addSeparator();
+            addLoopItems();
+        }
+        menu.addSeparator();
+        menu.addItem (remove, "Remove");
+    }
+    else if (owner >= 0)
+    {
+        menu.addSectionHeader ("Feedback loop");
+        addLoopItems();
+        menu.addSeparator();
+        menu.addItem (remove, "Remove the " + processor.getItemName (owner));
     }
     else
-    {
-        for (const auto& t : types)
-            folders.addIfNotAlreadyThere (makerFolderFor (t.info));
-        folders.sortNatural();
-        folders.move (folders.indexOf ("Utility"), -1); // built-ins last
-    }
-
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("Sort by");
-    menu.addItem (sortByMakerId, "Manufacturer", true, ! byType);
-    menu.addItem (sortByTypeId, "Effect Type", true, byType);
-    menu.addSeparator();
-
-    for (const auto& folder : folders)
-    {
-        std::vector<int> members;
-        for (int i = 0; i < (int) types.size(); ++i)
-            if ((byType ? effectTypeFor (types[(size_t) i].info.id) : makerFolderFor (types[(size_t) i].info)) == folder)
-                members.push_back (i);
-        if (members.empty())
-            continue;
-
-        std::sort (members.begin(), members.end(), [&types] (int a, int b)
-                   { return types[(size_t) a].info.name.compareNatural (types[(size_t) b].info.name) < 0; });
-
-        juce::PopupMenu sub;
-        for (const auto i : members)
-        {
-            const auto& info = types[(size_t) i].info;
-            sub.addItem (i + 1, byType ? info.name + "   (" + info.maker + ")" : info.name);
-        }
-        menu.addSubMenu (folder, sub);
-    }
+        menu.addItem (remove, "Remove the Splitter and the Mixer");
 
     juce::Component::SafePointer<BoardComponent> safeThis (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addTile),
-                        [safeThis] (int result)
-                        {
-                            if (safeThis == nullptr || result <= 0)
-                                return;
-                            if (result == sortByMakerId || result == sortByTypeId)
-                            {
-                                // switch the sort and show the menu again, re-sorted
-                                setSortAddMenuByType (result == sortByTypeId);
-                                safeThis->showAddMenu();
-                                return;
-                            }
-                            safeThis->processor.addPedal (result - 1);
-                        });
+    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safeThis, code, index, owner] (int result)
+    {
+        if (safeThis == nullptr || result == 0 || safeThis->processor.getRow().find (code) != index)
+            return; // (or the board has changed since)
+        auto& p = safeThis->processor;
+        const auto now = p.getRow();
+        switch (result)
+        {
+            case swap: if (safeThis->onSwapRequested) safeThis->onSwapRequested (index); break;
+            case remove: p.removePedalAt (index); break;
+            case toA: p.setPath (code, 0); break;
+            case toB: p.setPath (code, 1); break;
+            case splitHere: p.addSplitter (index); break;
+            case loopAll: p.movePedal (now.find (BoardRow::receiveOf (owner)), (int) now.items.size()); break;
+            case loopNone: p.movePedal (now.find (BoardRow::receiveOf (owner)), now.find (owner) + 1); break;
+            default: break;
+        }
+    });
 }
 
+//==============================================================================
+// A pedal from the browser
+
+BoardComponent::Drop BoardComponent::findDrop (int typeIndex, juce::Point<int> where) const
+{
+    const bool isSplitter = typeIndex == splitterEntry, full = processor.isBoardFull();
+    if (! getLocalBounds().contains (where) || (isSplitter && isSplit))
+        return {};
+    const auto fits = [&] (int replacing) { return processor.whyNoRoom (typeIndex, replacing).isEmpty(); };
+
+    Drop drop { items.size(), false };
+    for (auto* item : items)
+    {
+        const auto b = item->getBounds();
+        if (where.x > b.getRight() + spacing / 2)
+            continue;
+        // over the middle of a pedal: swap it. Near its edges, or between two: go in there.
+        const auto edge = full ? 0 : juce::jmin (70, b.getWidth() / 4);
+        if (! isSplitter && BoardRow::isPedal (item->getItem()) && where.x >= b.getX() + edge && where.x < b.getRight() - edge)
+            return fits (item->getItem()) ? Drop { item->getIndex(), true } : Drop();
+        drop.index = item->getIndex() + (where.x < b.getCentreX() ? 0 : 1);
+        break;
+    }
+    if (! isSplitter && ! fits (-1))
+        return {};
+    return drop;
+}
+
+void BoardComponent::showDrop (Drop drop) { marker->set (drop, marker->getSwapTarget()); }
+void BoardComponent::showSwapTarget (int index) { marker->set (marker->getDrop(), index); }
+
+bool BoardComponent::dropPedal (int typeIndex, Drop drop)
+{
+    showDrop ({});
+    if (drop.index < 0)
+        return false;
+    if (typeIndex == splitterEntry)
+        return processor.addSplitter (drop.index);
+    return drop.replaces ? processor.replacePedalAt (drop.index, typeIndex) : processor.addPedal (typeIndex, drop.index);
+}
+
+//==============================================================================
 void BoardComponent::paint (juce::Graphics& g)
 {
     g.fillAll (Palette::background);
@@ -346,6 +574,144 @@ void BoardComponent::paint (juce::Graphics& g)
         g.fillRect (rail);
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.drawHorizontalLine ((int) rail.getBottom(), 0.0f, (float) getWidth());
+    }
+    paintMats (g);
+    if (isSplit)
+        paintRoute (g);
+    paintLoops (g);
+}
+
+/** Under the pedals in a loop, a mat in the loop's colour: one for each run of them (on a split board, pedals on the
+    other path can stand in between). */
+void BoardComponent::paintMats (juce::Graphics& g) const
+{
+    for (const auto& loop : loops)
+    {
+        auto tallest = 0;
+        for (const auto* item : loop.inside)
+            tallest = juce::jmax (tallest, item->getHeight());
+        juce::Rectangle<float> mat;
+        const auto lay = [&]
+        {
+            if (mat.isEmpty())
+                return;
+            // a loop inside another shows as a smaller mat on the mat
+            const auto r = mat.withSizeKeepingCentre (mat.getWidth() + (float) spacing - 6.0f, (float) tallest + 18.0f - 8.0f * (float) loop.lane);
+            g.setColour (loop.colour.withAlpha (0.2f));
+            g.fillRoundedRectangle (r, 11.0f);
+            g.setColour (loop.colour.withAlpha (0.55f));
+            g.drawRoundedRectangle (r, 11.0f, 1.2f);
+            mat = {};
+        };
+        for (const auto* item : items)
+        {
+            if (item == dragging)
+                continue;
+            if (std::find (loop.inside.begin(), loop.inside.end(), item) == loop.inside.end())
+                lay();
+            else
+                mat = mat.isEmpty() ? item->getBounds().toFloat() : mat.getUnion (item->getBounds().toFloat());
+        }
+        lay();
+    }
+}
+
+/** The way back: from each RECEIVE down, under the pedals and up into the pedal whose loop it is. */
+void BoardComponent::paintLoops (juce::Graphics& g) const
+{
+    if (loops.empty())
+        return;
+    g.setColour (juce::Colour (0xe0141517));
+    g.fillRect (0, getHeight() - loopHeight(), getWidth(), loopHeight());
+
+    for (const auto& loop : loops)
+    {
+        const auto from = loop.to->getBounds().toFloat(), to = loop.from->getBounds().toFloat();
+        const auto x1 = to.getCentreX(), x2 = juce::jmax (x1 + 40.0f, from.getCentreX()), y = laneY (loop.lane);
+        juce::Path p;
+        p.startNewSubPath (x2, from.getBottom() - 4.0f);
+        p.lineTo (x2, y - 9.0f);
+        p.quadraticTo (x2, y, x2 - 9.0f, y);
+        p.lineTo (x1 + 9.0f, y);
+        p.quadraticTo (x1, y, x1, y - 9.0f);
+        p.lineTo (x1, to.getBottom() + 5.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.strokePath (p, juce::PathStrokeType (6.0f), juce::AffineTransform::translation (0.0f, 1.5f));
+        g.setColour (loop.colour);
+        g.strokePath (p, juce::PathStrokeType (3.5f));
+
+        juce::Path arrows;
+        arrows.addTriangle (x1 - 7.0f, to.getBottom() + 10.0f, x1 + 7.0f, to.getBottom() + 10.0f, x1, to.getBottom());
+        const auto pill = juce::Rectangle<float> (86.0f, 19.0f).withCentre ({ (x1 + x2) * 0.5f, y });
+        for (auto x = x1 + 60.0f; x < x2 - 30.0f; x += 120.0f)
+            if (! pill.expanded (14.0f, 0.0f).contains (x, y))
+                arrows.addTriangle (x + 6.0f, y - 7.0f, x + 6.0f, y + 7.0f, x - 6.0f, y);
+        g.fillPath (arrows);
+        if (x2 - x1 > 140.0f)
+        {
+            g.fillRoundedRectangle (pill, 9.5f);
+            g.setColour (juce::Colours::white);
+            g.setFont (juce::Font (juce::FontOptions (12.5f, juce::Font::bold)));
+            g.drawText ("FEEDBACK", pill, juce::Justification::centred);
+        }
+    }
+}
+
+/** The two paths above the pedals: out of the Splitter, down into each pedal, together again at the Mixer. */
+void BoardComponent::paintRoute (juce::Graphics& g) const
+{
+    const auto* splitter = find (BoardRow::splitter);
+    const auto* mixer = find (BoardRow::mixer);
+    if (splitter == nullptr || mixer == nullptr)
+        return;
+
+    g.setColour (juce::Colour (0xe0141517));
+    g.fillRect (0, 0, getWidth(), routeHeight());
+
+    const auto from = splitter->getBounds().toFloat(), to = mixer->getBounds().toFloat();
+    const auto x1 = from.getCentreX(), x2 = juce::jmax (x1 + 80.0f, to.getCentreX());
+    constexpr float middle = (pathYA + pathYB) * 0.5f;
+    const auto stroke = [&g] (const juce::Path& p, juce::Colour c)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.strokePath (p, juce::PathStrokeType (5.0f), juce::AffineTransform::translation (0.0f, 1.0f));
+        g.setColour (c);
+        g.strokePath (p, juce::PathStrokeType (3.0f));
+    };
+    const auto drop = [&] (float x, float y, float bottom, juce::Colour c)
+    {
+        juce::Path p;
+        p.startNewSubPath (x, y);
+        p.lineTo (x, bottom);
+        stroke (p, c);
+    };
+
+    const juce::Colour whole (0xffd9d9d4);
+    drop (x1, middle, from.getY() + 3.0f, whole);
+    drop (x2, middle, to.getY() + 3.0f, whole);
+    for (const bool b : { true, false })
+    {
+        const auto y = b ? pathYB : pathYA;
+        const auto colour = b ? pathColourB : pathColourA;
+        for (auto& [item, tag] : tags)
+            if (tag->isOnB() == b && item != dragging)
+            {
+                drop ((float) item->getBounds().getCentreX(), y, (float) item->getY() + 3.0f, colour);
+                for (const auto& loop : loops) // the signal goes on from where its loop ends, on the same path
+                    if (loop.from == item && loop.to != dragging)
+                        drop ((float) loop.to->getBounds().getCentreX(), y, (float) loop.to->getY() + 3.0f, colour);
+            }
+        juce::Path p;
+        p.startNewSubPath (x1, middle);
+        p.cubicTo (x1 + 16.0f, middle, x1 + 10.0f, y, x1 + 30.0f, y);
+        p.lineTo (x2 - 30.0f, y);
+        p.cubicTo (x2 - 10.0f, y, x2 - 16.0f, middle, x2, middle);
+        stroke (p, colour);
+        g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+        g.setColour (juce::Colour (0xff141517));
+        g.fillRect (juce::Rectangle<float> (14.0f, 15.0f).withCentre ({ x1 + 42.0f, y }));
+        g.setColour (colour);
+        g.drawText (b ? "B" : "A", juce::Rectangle<float> (16.0f, 16.0f).withCentre ({ x1 + 42.0f, y }), juce::Justification::centred);
     }
 }
 } // namespace pe

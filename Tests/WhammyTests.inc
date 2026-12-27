@@ -1,4 +1,4 @@
-// Tests for the DigiTech Whammy II / V (behavioural model from the V manual and Whammy II reviews).
+// Tests for the DigiTech Whammy II / V + the DT's Drop Tune (behavioural model from the V and DT manuals and Whammy II reviews).
 // Included by EngineTests.cpp after its helpers (check, ...). Run with `PedalTests --whammy`.
 
 #include "../Source/Pedals/DigiTechWhammy.h"
@@ -83,7 +83,35 @@ inline Knobs knobs (float treadle, int settingIndex, bool classic = true, bool v
     k[W::classicK] = classic ? 1.0f : 0.0f;
     k[W::modelK] = v ? 1.0f : 0.0f;
     k[W::mixK] = mix;
+    k[W::dropK] = pe::rotaryValue (8, pe::whammy::numDrops);
+    k[W::whammyOnK] = 1.0f;
     return k;
+}
+
+/** The same with Drop Tune at one of its 18 settings and on. */
+inline Knobs dropped (Knobs k, int setting, bool whammyOn = true)
+{
+    k[W::dropK] = pe::rotaryValue (setting, pe::whammy::numDrops);
+    k[W::dropOnK] = 1.0f;
+    k[W::whammyOnK] = whammyOn ? 1.0f : 0.0f;
+    return k;
+}
+
+/** Runs the pedal with the controls changing to `later` half a second in. */
+inline std::vector<float> change (const Knobs& first, const Knobs& later, double seconds, const std::function<double (int)>& input)
+{
+    W p;
+    p.prepare (48000.0, 480, 1);
+    const int n = (int) (seconds * 100.0) * 480;
+    juce::AudioBuffer<float> buf (1, n);
+    for (int i = 0; i < n; ++i)
+        buf.setSample (0, i, (float) input (i));
+    for (int pos = 0; pos < n; pos += 480)
+    {
+        juce::dsp::AudioBlock<float> blk (buf);
+        p.process (blk.getSubBlock ((size_t) pos, 480), pos < 24000 ? first : later);
+    }
+    return std::vector<float> (buf.getReadPointer (0), buf.getReadPointer (0) + n);
 }
 
 /** Cents between two frequencies. */
@@ -285,4 +313,220 @@ static void whammyTests()
                 }
             }
     check (ok, "all 21 settings x Classic / Chords / II stay finite and bounded at 44.1 and 96 kHz");
+}
+
+/** The Whammy DT's Drop Tune side. */
+static void dropTuneTests()
+{
+    using namespace whtest;
+    using namespace pe::whammy;
+    std::cout << "DigiTech Whammy DT: Drop Tune\n";
+    const int from = 24000, to = 48000;
+    auto sine = [] (int i) { return 0.3 * std::sin (tau * 220.0 * i / 48000.0); };
+    auto up = [] (double st) { return std::pow (2.0, st / 12.0); };
+
+    // the manual's 18 settings: 1-7 and an octave each way, and an octave + dry each way
+    juce::StringArray names;
+    for (const auto& name : dropNames())
+        names.add (name);
+    check (names.joinIntoString (", ") == "Down Oct + Dry, Down Oct, Down 7, Down 6, Down 5, Down 4, Down 3, Down 2, Down 1, "
+                                          "Up 1, Up 2, Up 3, Up 4, Up 5, Up 6, Up 7, Up Oct, Up Oct + Dry", "settings: " + names.joinIntoString (", "));
+
+    // each one, with the Whammy side off: the right note at unity level, dry only on the two + DRY ones
+    double worstCents = 0.0, worstGain = 1.0, mostDry = 0.0, leastDry = 1.0;
+    for (int i = 0; i < numDrops; ++i)
+    {
+        const auto o = run (dropped (knobs (0.7f, 1), i, false), 1.0, sine);
+        const double expect = 220.0 * up (dropSemitones (i)), found = peakHz (o, from, to, expect * 0.97, expect * 1.03, 0.1);
+        const double gain = level (o, from, to, expect) / 0.3, dry = level (o, from, to, 220.0) / 0.3;
+        worstCents = juce::jmax (worstCents, std::abs (cents (found, expect)));
+        if (std::abs (gain - 1.0) > std::abs (worstGain - 1.0))
+            worstGain = gain;
+        (dropAddsDry (i) ? leastDry : mostDry) = dropAddsDry (i) ? juce::jmin (leastDry, dry) : juce::jmax (mostDry, dry);
+    }
+    check (worstCents < 5.0, "all 18 are in tune (worst " + juce::String (worstCents, 1) + " cents)");
+    check (std::abs (worstGain - 1.0) < 0.06, "at unity level (worst " + juce::String (worstGain, 3) + "x)");
+    check (mostDry < 0.02 && leastDry > 0.95, "dry only with + DRY (" + juce::String (leastDry, 2) + "x there, " + juce::String (mostDry, 4) + "x elsewhere)");
+
+    // chords: a low E5 and a C triad dropped a tone and a fourth, and the octave down
+    for (auto notes : { std::vector<double> { 82.41, 123.47, 164.81 }, std::vector<double> { 130.81, 164.81, 196.0 } })
+        for (int i : { 7, 4, 1 })
+        {
+            const double r = up (dropSemitones (i));
+            const auto o = run (dropped (knobs (0.0f, 1), i, false), 1.0, [=] (int j) { double x = 0; for (auto f : notes) x += 0.2 * std::sin (tau * f * j / 48000.0); return x; });
+            double on = 0.0;
+            for (auto f : notes)
+                on += 0.5 * std::pow (level (o, from, to, f * r), 2.0);
+            const double e = rms (o, from, to), gain = e / (0.2 * std::sqrt (1.5));
+            check (on / (e * e) > 0.7 && gain > 0.85 && gain < 1.15, dropName (i) + " on a " + juce::String (notes[0], 0) + " Hz triad: " + juce::String (100.0 * on / (e * e), 0)
+                                                                         + "% on target, gain " + juce::String (gain, 2));
+        }
+
+    // together with the Whammy side: the intervals add up, whichever algorithm bends
+    struct Both { int setting; float treadle; int drop; };
+    for (int alg = 0; alg < 3; ++alg)
+        for (auto [sIdx, t, d] : { Both { 1, 1.0f, 7 }, Both { 7, 1.0f, 12 }, Both { 0, 1.0f, 16 }, Both { 1, 0.0f, 4 } })
+        {
+            const double expect = 220.0 * up (bendSemitones (setting (sIdx), t) + dropSemitones (d));
+            const auto o = run (dropped (knobs (t, sIdx, alg == 0, alg != 2), d), 1.0, sine);
+            const double found = peakHz (o, from, to, expect * 0.95, expect * 1.05, 0.25), wet = level (o, from, to, expect) / 0.3, e = rms (o, from, to) / (0.3 / std::sqrt (2.0));
+            check (std::abs (cents (found, expect)) < 15.0 && wet > 0.8 * e && e > 0.8 && e < 1.15,
+                   juce::String (alg == 0 ? "Classic " : alg == 1 ? "Chords " : "II ") + setting (sIdx).name + " at " + juce::String (t, 0) + " + " + dropName (d) + ": "
+                       + juce::String (found, 1) + " Hz (want " + juce::String (expect, 1) + "), level " + juce::String (e, 2));
+        }
+    for (int alg = 0; alg < 2; ++alg)
+    {
+        // Harmony 5th / 7th up, toe up, a tone down: the guitar and its harmony both move
+        const auto o = run (dropped (knobs (0.0f, 13, alg == 0), 7), 1.0, sine);
+        const double root = level (o, from, to, 220.0 * up (-2)), fifth = level (o, from, to, 220.0 * up (5)), old = level (o, from, to, 220.0) + level (o, from, to, 220.0 * up (7));
+        check (root > 0.24 && fifth > 0.2 && old < 0.02, juce::String (alg == 0 ? "Classic" : "Chords") + " Harmony + Down 2: guitar " + juce::String (root, 2) + ", harmony "
+                                                             + juce::String (fifth, 2) + ", left at the old pitch " + juce::String (old, 3));
+    }
+
+    {
+        // both halves off = the input, bit for bit; Drop Tune's selector does nothing while it's off
+        auto off = knobs (0.8f, 1);
+        off[W::whammyOnK] = 0.0f;
+        const auto a = run (off, 0.5, sine);
+        bool same = true;
+        for (int i = 0; i < (int) a.size(); ++i)
+            same = same && juce::exactlyEqual (a[(size_t) i], (float) sine (i));
+        check (same, "both sides off passes the guitar untouched");
+
+        // MOMENTARY turns it over: on while off, off while on
+        auto held = knobs (0.0f, 1), on = dropped (held, 7), both = on;
+        held[W::dropK] = on[W::dropK];
+        held[W::momentaryK] = both[W::momentaryK] = 1.0f;
+        const double low = 220.0 * up (-2);
+        const auto a1 = run (held, 1.0, sine), a2 = run (both, 1.0, sine);
+        check (level (a1, from, to, low) > 0.27 && level (a1, from, to, 220.0) < 0.01, "MOMENTARY held with Drop Tune off: re-tuned");
+        check (level (a2, from, to, low) < 0.01 && level (a2, from, to, 220.0) > 0.27, "MOMENTARY held with Drop Tune on: normal tuning");
+    }
+
+    {
+        // hammering on and pulling off with MOMENTARY: the new pitch is there within 60 ms and nothing clicks
+        auto rest = knobs (0.0f, 1);
+        rest[W::whammyOnK] = 0.0f;
+        rest[W::dropK] = pe::rotaryValue (10, numDrops); // Up 2
+        auto held = rest;
+        held[W::momentaryK] = 1.0f;
+        for (bool press : { true, false })
+        {
+            const auto o = press ? change (rest, held, 1.0, sine) : change (held, rest, 1.0, sine);
+            const double want = press ? 220.0 * up (2) : 220.0, old = press ? 220.0 : 220.0 * up (2);
+            const double early = level (o, 24000 + 2880, 24000 + 2880 + 9600, want), left = level (o, 24000 + 2880, 24000 + 2880 + 9600, old);
+            // the steepest a 0.3 V sine at the higher pitch gets from one sample to the next, both voices at once
+            const double steepest = 0.3 * tau * 220.0 * up (2) / 48000.0;
+            double jump = 0.0;
+            for (int i = 23900; i < 30000; ++i)
+                jump = juce::jmax (jump, std::abs ((double) o[(size_t) i] - o[(size_t) i - 1]));
+            check (early > 0.27 && left < 0.02 && jump < 1.5 * steepest, juce::String (press ? "press" : "release") + ": new pitch " + juce::String (early, 2) + ", old " + juce::String (left, 3)
+                                                                            + ", biggest step " + juce::String (jump / steepest, 2) + "x a sine's own");
+        }
+    }
+
+    {
+        // no added delay when Chords and Drop Tune run together
+        auto click = [] (int i) { return i >= 24000 && i < 26400 ? 0.5 * std::sin (tau * 220.0 * i / 48000.0) : 0.0; };
+        auto onset = [] (const std::vector<float>& o)
+        {
+            for (int i = 24000; i < (int) o.size(); ++i)
+                if (std::abs (o[(size_t) i]) > 0.1f)
+                    return (i - 24000) / 48.0;
+            return 1.0e9;
+        };
+        const double alone = onset (run (dropped (knobs (0.0f, 1), 7, false), 1.0, click)), chords = onset (run (dropped (knobs (1.0f, 1, false), 7), 1.0, click)),
+                     classic = onset (run (dropped (knobs (1.0f, 1), 7), 1.0, click));
+        check (alone < 50.0 && chords < 50.0 && classic < 65.0, "delay: Drop Tune alone " + juce::String (alone, 1) + " ms, with Chords " + juce::String (chords, 1) + " ms, with Classic " + juce::String (classic, 1) + " ms");
+    }
+
+    {
+        // everything moving at once at 44.1 and 96 kHz: finite and bounded
+        bool ok = true;
+        for (double fsx : { 44100.0, 96000.0 })
+            for (int m = 0; m < 3; ++m)
+            {
+                juce::Random rng (m + 40);
+                W p;
+                p.prepare (fsx, 512, 2);
+                juce::AudioBuffer<float> b (2, 512);
+                auto k = knobs (0.0f, 0, m != 1, m != 2);
+                for (int blk = 0; blk < (int) (3.0 * fsx / 512); ++blk)
+                {
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        const float x = (float) (tone (blk * 512 + i, 98.0, 0.4, fsx) + 0.05 * (rng.nextFloat() - 0.5));
+                        b.setSample (0, i, x), b.setSample (1, i, -x);
+                    }
+                    if (blk % 9 == 0)
+                    {
+                        k[W::selectorK] = pe::rotaryValue (rng.nextInt (numSettings), numSettings);
+                        k[W::dropK] = pe::rotaryValue (rng.nextInt (numDrops), numDrops);
+                        for (int s : { W::dropOnK, W::momentaryK, W::whammyOnK })
+                            k[(size_t) s] = rng.nextInt (3) > 0 ? 1.0f : 0.0f;
+                        if (m != 2)
+                            k[W::classicK] = rng.nextBool() ? 1.0f : 0.0f;
+                    }
+                    k[W::treadleK] = (float) (0.5 + 0.5 * std::sin (blk * 0.05));
+                    juce::dsp::AudioBlock<float> ab (b);
+                    p.process (ab, k);
+                    for (int c = 0; c < 2; ++c)
+                        for (int i = 0; i < 512; ++i)
+                            if (! std::isfinite (b.getSample (c, i)) || std::abs (b.getSample (c, i)) > 8.0f)
+                                ok = false;
+                }
+            }
+        check (ok, "random settings and switching stay finite and bounded");
+    }
+
+    {
+        // processor time, all halves of it: a second of stereo at 48 kHz
+        auto cost = [] (const Knobs& k)
+        {
+            double best = 1.0e9;
+            for (int go = 0; go < 3; ++go)
+            {
+                const auto start = juce::Time::getMillisecondCounterHiRes();
+                run (k, 1.0, [] (int i) { return tone (i, 110.0); });
+                best = juce::jmin (best, juce::Time::getMillisecondCounterHiRes() - start);
+            }
+            return best / 10.0;
+        };
+        const double off = cost (knobs (1.0f, 1, false)), on = cost (dropped (knobs (1.0f, 1), 7)), most = cost (dropped (knobs (1.0f, 1, false), 7));
+        std::cout << "    processor: Drop Tune off " << juce::String (off, 1) << "%, on " << juce::String (on, 1) << "%, on with Chords " << juce::String (most, 1) << "%\n";
+        check (most < 15.0, "Drop Tune stays light");
+    }
+
+    {
+        // a board saved with the Whammy as it was before (five controls, the slot's spare ones half way up)
+        const int type = pe::findPedalType ("digitechwhammy");
+        PedalProcessor p, q;
+        p.setPlayConfigDetails (2, 2, 48000.0, 512);
+        p.prepareToPlay (48000.0, 512);
+        p.addPedal (type);
+        const int slot = p.getChain()[0];
+        auto param = [slot] (PedalProcessor& proc, int k) { return proc.apvts.getRawParameterValue (PedalProcessor::knobParamId (slot, k))->load(); };
+        auto put = [slot] (PedalProcessor& proc, int k, float v) { auto* a = proc.apvts.getParameter (PedalProcessor::knobParamId (slot, k)); a->setValueNotifyingHost (a->convertTo0to1 (v)); };
+        put (p, W::treadleK, 0.25f);
+        put (p, W::selectorK, pe::rotaryValue (13, numSettings));
+        put (p, W::classicK, 0.0f);
+        for (int k = W::dropK; k <= W::whammyOnK; ++k)
+            put (p, k, 0.5f);
+        auto xml = p.createStateXml();
+        auto* saved = xml->getChildByName ("Chain")->getFirstChildElement();
+        saved->removeAttribute ("controls");
+        saved->removeAttribute ("k6_positions");
+        q.applyStateXml (*xml);
+        check (param (q, W::dropOnK) < 0.5f && param (q, W::momentaryK) < 0.5f && param (q, W::whammyOnK) > 0.5f && pe::rotaryIndex (param (q, W::dropK), numDrops) == 8,
+               "an older board's Whammy loads with Drop Tune off and the Whammy side on");
+        check (std::abs (param (q, W::treadleK) - 0.25f) < 0.001f && pe::rotaryIndex (param (q, W::selectorK), numSettings) == 13 && param (q, W::classicK) < 0.5f, "and its own controls as they were");
+
+        // and a new one comes back as saved
+        put (p, W::dropK, pe::rotaryValue (17, numDrops));
+        put (p, W::dropOnK, 1.0f);
+        put (p, W::momentaryK, 0.0f);
+        put (p, W::whammyOnK, 0.0f);
+        q.applyStateXml (*p.createStateXml());
+        check (param (q, W::dropOnK) > 0.5f && param (q, W::whammyOnK) < 0.5f && pe::rotaryIndex (param (q, W::dropK), numDrops) == 17, "a board with Drop Tune comes back as saved");
+    }
 }

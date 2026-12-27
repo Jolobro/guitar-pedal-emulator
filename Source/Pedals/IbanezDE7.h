@@ -33,6 +33,7 @@
 
 #include "Pedal.h"
 #include "CircuitSolver.h"
+#include "SharedSides.h"
 
 namespace pe
 {
@@ -363,21 +364,17 @@ public:
 
     void setTempo (double bpm) override { tempo = std::clamp (bpm, 20.0, 400.0); }
 
-    /** On a mono track the board goes stereo here while Ping-Pong is on (and while its
-        last bounces ring out after it's switched off). */
-    bool needsStereo (const KnobValues& k) const override { return k[de7::pingPong] >= 0.5f || stereoTail > 0; }
-
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
         numCh = juce::jlimit (1, 2, numChannels);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) 2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        oversampling = std::make_unique<Oversampler> (
+            (size_t) 2, 2);
         oversampling->initProcessing ((size_t) maxBlockSize);
-        hostRate = sampleRate;
         osRate = sampleRate * 4.0;
         smoothing = 1.0 - std::exp (-(double) controlInterval / (0.03 * osRate));
         for (auto& l : lines)
             l.prepare (osRate);
+        sides.prepare (sampleRate);
         first = true;
     }
 
@@ -388,9 +385,12 @@ public:
         for (auto& l : lines)
             l.reset();
         lastWet = { 0.0, 0.0 };
-        stereoTail = 0;
+        sides.reset();
         first = true;
     }
+
+    int latencySamples() const override { return latencyOf (oversampling); }
+    void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -404,25 +404,19 @@ public:
             pushParams();
             for (auto& l : lines)
                 l.reset();
+            sides.reset();
             counter = 0;
             first = false;
         }
 
         const auto channels = juce::jmin ((size_t) 2, block.getNumChannels());
         auto sub = block.getSubsetChannelBlock (0, channels);
-        const bool ping = knobs[pingPong] >= 0.5f;
-        if (ping)
-            stereoTail = (int) (hostRate * 8.0);
-        else if (knobs[infinite] < 0.5f)
-            stereoTail = juce::jmax (0, stereoTail - (int) sub.getNumSamples());
-
-        // the same signal on both sides and no ping-pong (or its tail): one line does the work
-        bool same = channels == 2 && ! ping && stereoTail == 0;
-        for (size_t i = 0; same && i < sub.getNumSamples(); ++i)
-            same = juce::exactlyEqual (sub.getSample (0, (int) i), sub.getSample (1, (int) i));
-        if (! same && wasSame && channels == 2)
-            lines[1] = lines[0]; // same size, so this copies without allocating
-        wasSame = same;
+        const bool ping = knobs[pingPong] >= 0.5f; // each line feeds the other, so both have to run
+        const auto modelled = sides.begin (sub, [this]
+        {
+            lines[1] = lines[0]; // (same size: nothing to allocate)
+            lastWet[1] = lastWet[0];
+        }, ping);
 
         auto up = oversampling->processSamplesUp (sub);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
@@ -465,7 +459,6 @@ public:
             }
             else
             {
-                const auto modelled = (same || r == nullptr) ? 1 : 2;
                 for (int ch = 0; ch < modelled; ++ch)
                 {
                     auto* x = up.getChannelPointer ((size_t) ch);
@@ -473,14 +466,11 @@ public:
                     lastWet[(size_t) ch] = w;
                     x[i] = (float) (x[i] + lvl * w);
                 }
-                if (same)
-                {
-                    r[i] = l[i];
-                    lastWet[1] = lastWet[0];
-                }
             }
         }
+        sides.share (up);
         oversampling->processSamplesDown (sub);
+        sides.end (sub, ! ping && knobs[infinite] < 0.5f); // (a held loop could be going round unheard)
     }
 
     /** For tests: the delay currently set, seconds (after any glide settles). */
@@ -531,11 +521,12 @@ private:
             l.setParams (p);
     }
 
-    int numCh = 2, counter = 0, stereoTail = 0;
-    bool first = true, wasSame = false;
-    double hostRate = 48000.0, osRate = 192000.0, smoothing = 0.1, tempo = 120.0, clock = 200e3;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    int numCh = 2, counter = 0;
+    bool first = true;
+    double osRate = 192000.0, smoothing = 0.1, tempo = 120.0, clock = 200e3;
+    std::unique_ptr<Oversampler> oversampling;
     std::array<de7::DE7Line, 2> lines;
+    SharedSides sides;
     std::array<double, 2> lastWet {};
     KnobValues current {};
     std::array<bool, kKnobsPerPedal> stepped {};

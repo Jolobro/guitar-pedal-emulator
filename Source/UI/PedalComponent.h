@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BoardItem.h"
 #include "Pedals/Pedal.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -8,7 +9,6 @@ class PedalProcessor;
 
 namespace pe
 {
-class BoardComponent;
 struct PanelDesign;
 
 /** The round metal stomp switch. Toggled on = pedal bypassed. */
@@ -56,6 +56,7 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    juce::String getTooltip() override;
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
 
@@ -91,6 +92,40 @@ private:
     juce::ParameterAttachment attachment;
 };
 
+/** A round push button that lights up in its own colour (PanelDesign::LitButton). */
+class LitPushButton final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    LitPushButton (juce::RangedAudioParameter&, bool hasHalf, juce::Colour lit, juce::Colour halfLit);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    juce::String getTooltip() override;
+
+private:
+    void timerCallback() override;
+    void set (float);
+
+    juce::RangedAudioParameter& param;
+    const bool hasHalf;
+    const juce::Colour lit, halfLit;
+    float value = 0.0f, lastOn = 1.0f;
+    bool wasHeld = false;
+    juce::ParameterAttachment attachment;
+};
+
+/** An invisible patch over a light that explains it; dragging it still moves the pedal. */
+class LightTip final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit LightTip (const juce::String& text) { setTooltip (text); }
+    void mouseDown (const juce::MouseEvent& e) override { if (auto* p = getParentComponent()) p->mouseDown (e.getEventRelativeTo (p)); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (auto* p = getParentComponent()) p->mouseDrag (e.getEventRelativeTo (p)); }
+    void mouseUp (const juce::MouseEvent& e) override { if (auto* p = getParentComponent()) p->mouseUp (e.getEventRelativeTo (p)); }
+};
+
 /** Paints a PanelDesign's live layer from the current value of every control of the pedal. */
 class LivePanelLayer final : public juce::Component
 {
@@ -104,19 +139,36 @@ private:
     std::vector<std::unique_ptr<juce::ParameterAttachment>> attachments;
 };
 
-/** One pedal on the board: knobs, LED, name, stomp switch and a remove button.
-    Dragging its body moves it along the chain. */
-class PedalComponent final : public juce::Component
+/** Draws a PanelDesign's lamps from what the running pedal reports, about 30 times a second. */
+class PanelLamps final : public juce::Component, private juce::Timer
 {
 public:
-    PedalComponent (PedalProcessor&, BoardComponent&, int slot, int chainIndex);
+    PanelLamps (const PedalProcessor&, int slot, const PanelDesign&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+
+    const PedalProcessor& processor;
+    const int slot;
+    const PanelDesign& design;
+    std::vector<int> shown; // brightness 0..32, or 100 + colour for level lamps
+};
+
+/** One pedal on the board: knobs, LED, name, stomp switch and a remove button.
+    Dragging its body moves it along the chain. */
+class PedalComponent final : public BoardItem
+{
+public:
+    PedalComponent (PedalProcessor&, BoardComponent&, int slot, int index);
     ~PedalComponent() override;
 
     static int widthFor (int numKnobs, int numFootswitches = 1);
     static int heightFor (int numKnobs);
 
-    int getChainIndex() const { return chainIndex; }
     int getSlot() const { return slot; }
+    /** Just the panel, without the remove button: for pictures. */
+    void hideButtons() { removeButton.setVisible (false); }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -125,20 +177,26 @@ public:
     void lookAndFeelChanged() override;
     void parentHierarchyChanged() override { lookAndFeelChanged(); }
 
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-
 private:
+    /** A slider that can run the other way round. */
+    struct PanelSlider final : juce::Slider
+    {
+        using juce::Slider::Slider;
+        bool backwards = false;
+        double proportionOfLengthToValue (double p) override { return juce::Slider::proportionOfLengthToValue (backwards ? 1.0 - p : p); }
+        double valueToProportionOfLength (double v) override { const auto p = juce::Slider::valueToProportionOfLength (v); return backwards ? 1.0 - p : p; }
+    };
+
     struct Knob
     {
-        juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+        PanelSlider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         std::unique_ptr<juce::SliderParameterAttachment> attachment;
         std::unique_ptr<ToggleSwitch> toggle; // set instead of the slider for switch controls
         std::unique_ptr<juce::ButtonParameterAttachment> toggleAttachment;
         std::unique_ptr<ThreeWaySwitch> threeWay;
         std::unique_ptr<RotarySwitch> rotary;
         std::unique_ptr<ExpressionTreadle> treadle;
+        std::unique_ptr<LitPushButton> lit;
         juce::String label;
         int index = 0; // into PedalInfo::knobs
     };
@@ -169,17 +227,19 @@ private:
     juce::Rectangle<float> designLed (juce::Point<float> footswitchCentre) const;
     void layoutDesign();
     void paintDesign (juce::Graphics&);
-    void paintLed (juce::Graphics&, juce::Rectangle<float>, bool on, bool amber) const;
+    void paintLed (juce::Graphics&, juce::Rectangle<float>, bool on, bool amber, juce::Colour custom = {}) const;
 
     PedalProcessor& processor;
-    BoardComponent& board;
-    const int slot, chainIndex;
+    const int slot;
     const PedalInfo& info;
     const PanelDesign* design = nullptr;
 
+    std::unique_ptr<juce::Component> face;     // PanelDesign::face: replaces every control below
     std::unique_ptr<LivePanelLayer> liveLayer; // under the controls
+    std::unique_ptr<PanelLamps> lampLayer;     // over them
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<ExtraFootswitch>> extraFootswitches;
+    std::vector<std::pair<std::unique_ptr<LightTip>, juce::Point<float>>> lightTips;
     Footswitch footswitch;
     std::unique_ptr<juce::ButtonParameterAttachment> footswitchAttachment;
     juce::TextButton removeButton { juce::String::fromUTF8 ("\xc3\x97") }; // multiplication sign

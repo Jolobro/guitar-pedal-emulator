@@ -1,0 +1,70 @@
+# Builds the Windows version on one of GitHub's PCs, tests it and keeps it as a download: on the
+# run's page (Actions tab), under Artifacts. To install it, copy "Pedal Emulator.vst3" into
+# C:\Program Files\Common Files\VST3 and rescan plugins in the DAW.
+name: Windows
+
+on:
+  push:
+    paths-ignore: ['**.md', 'Tools/**'] # nothing the plugin is built from
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Build
+        id: build
+        run: |
+          cmake -B build -A x64
+          cmake --build build --config Release --parallel
+
+      # The limits on CPU use were set on a Mac, so here they're only reported (SLOW)
+      - name: Test
+        env:
+          PEDALTESTS_CPU: report
+        run: ctest --test-dir build -C Release -j 4 --no-tests=error --output-on-failure
+
+      # What auval is to the Audio Unit
+      - name: Validate the VST3
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
+          powershell -Command 'Expand-Archive pluginval.zip pluginval'
+          pluginval/pluginval.exe --strictness-level 5 --validate-in-process --validate "build/PedalEmulator_artefacts/Release/VST3/Pedal Emulator.vst3"
+
+      - name: Draw every pedal
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: build/PedalTests_artefacts/Release/PedalTests.exe --pictures pictures
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: Pedal Emulator for Windows
+          path: |
+            build/PedalEmulator_artefacts/Release/VST3/*.vst3
+            build/PedalEmulator_artefacts/Release/Standalone/*.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: Test results
+          path: |
+            pictures
+            build/Testing/Temporary/LastTest.log

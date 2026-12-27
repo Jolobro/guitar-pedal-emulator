@@ -1,7 +1,8 @@
 #pragma once
 
 // DigiTech Whammy: the Whammy V (5th generation, 2012) and the Whammy II (WH-II, mid 90s, black
-// steel) in one pedal, chosen with a II / V switch. Both are digital, so their sound is DSP
+// steel) in one pedal, chosen with a II / V switch, plus the Drop Tune side of the Whammy DT
+// (2011). All are digital, so their sound is DSP
 // firmware and DigiTech publish no schematic. This is a behavioural model:
 //  - Whammy V, from its owner's manual (5021752-A): one selector for 21 settings. Ten Whammy
 //    settings bend the input from its own pitch (toe up) to the setting's interval (toe down)
@@ -13,6 +14,12 @@
 //    stepped by a footswitch, a wet/dry Mix knob, an optical (LED + LDR) treadle, monophonic: single
 //    notes track smoothly, chords garble. Every II setting is also on the V, so the model shares
 //    the V's selector; positions the II didn't have still work on the II, and the panel says so.
+//  - Drop Tune, from the Whammy DT owner's manual (18-0873-B): a second, polyphonic shifter that
+//    re-tunes the whole guitar by 1-7 semitones or an octave, down or up; the two OCT + DRY settings
+//    add the unshifted signal ("12 string"). It has its own on / off switch, works together with any
+//    Whammy, Harmony or Detune setting, and the MOMENTARY switch turns it on while it's off, or off
+//    while it's on, for as long as it's held. The Whammy side has its own switch too, so either half
+//    can be used alone.
 //
 // The algorithms:
 //  - Classic (and the II): a two-tap delay-line pitch shifter whose splice length is a whole
@@ -23,6 +30,8 @@
 //    (2048-sample sine-windowed frames at 44.1/48 kHz, 4096 at 88.2/96, 8x overlap), so every note
 //    of a chord moves by the same ratio. It lags by about one frame (~45 ms): a shorter frame can't
 //    hold the low notes of a chord apart.
+//  - Drop Tune: the Chords algorithm, on whatever the Whammy side puts out. When that side uses Chords
+//    as well, its voice gets both shifts in a single pass, so the two don't add up their delays.
 //
 // Judgment calls (no source gives them): the bend is linear in semitones along the treadle; the
 // treadle is read at 7 bits (128 steps, the MIDI resolution of the V's treadle) then glides with
@@ -31,7 +40,10 @@
 // the V's "2nd Dn"; the splice target is 6 ms (whole periods, at least one); the tracker covers
 // 70-1100 Hz; the II's converters are modelled as 11 kHz band limits with uninterpolated delay
 // reads and a -86 dBFS noise floor; the II's Mix crossfades dry against the whole effect (so
-// Harmony at full Mix still has its dry). Not modelled: MIDI, the V's momentary / latching treadle
+// Harmony at full Mix still has its dry); Drop Tune comes after the Whammy side, so the "dry" of
+// OCT + DRY is that side's output and a bend moves the whole 12-string; switching Drop Tune
+// crossfades in about 30 ms; its selector runs from the lowest to the highest setting (clockwise on
+// the DT's panel) with a stop between the two OCT + DRY ends. Not modelled: MIDI, the V's momentary / latching treadle
 // options, the II's two-preset toggle and its buffered (not true) bypass.
 
 #include "Pedal.h"
@@ -93,6 +105,37 @@ inline std::vector<juce::String> settingNames()
     std::vector<juce::String> names;
     for (int i = 0; i < numSettings; ++i)
         names.push_back (setting (i).name);
+    return names;
+}
+
+/** Drop Tune's settings from the lowest to the highest: clockwise round the DT's selector. */
+constexpr int numDrops = 18;
+
+inline int dropSemitones (int i) noexcept
+{
+    i = juce::jlimit (0, numDrops - 1, i);
+    if (i <= 1)
+        return -12;
+    if (i >= numDrops - 2)
+        return 12;
+    return i <= 8 ? i - 9 : i - 8; // -7 .. -1, 1 .. 7
+}
+
+/** The two OCT + DRY ends. */
+inline bool dropAddsDry (int i) noexcept { return i <= 0 || i >= numDrops - 1; }
+
+inline juce::String dropName (int i)
+{
+    const int st = dropSemitones (i);
+    const juce::String way (st < 0 ? "Down " : "Up ");
+    return std::abs (st) == 12 ? way + (dropAddsDry (i) ? "Oct + Dry" : "Oct") : way + juce::String (std::abs (st));
+}
+
+inline std::vector<juce::String> dropNames()
+{
+    std::vector<juce::String> names;
+    for (int i = 0; i < numDrops; ++i)
+        names.push_back (dropName (i));
     return names;
 }
 
@@ -337,15 +380,16 @@ private:
     and a resampler reads the stretched signal back
     at the ratio, so every partial moves by exactly the ratio, even ones closer together than the
     FFT can resolve. Sine analysis and synthesis windows, 8x analysis overlap; bins the resampler
-    would alias are dropped. Latency about one frame (2048 samples at 44.1/48 kHz). */
+    would alias are dropped. Latency about one frame (2048 samples at 44.1/48 kHz). Ratios up to half
+    the overlap (4 with 8x) keep the stretched frames overlapping. */
 class ChordShifter
 {
 public:
-    void prepare (double fs)
+    void prepare (double fs, int overlap = 8)
     {
         const int order = fs > 60000.0 ? 12 : 11;
         n = 1 << order;
-        ha = n / 8;
+        ha = n / overlap;
         fft = std::make_unique<juce::dsp::FFT> (order);
         win.resize ((size_t) n);
         for (int i = 0; i < n; ++i)
@@ -367,11 +411,26 @@ public:
     void reset() noexcept
     {
         std::fill (inBuf.begin(), inBuf.end(), 0.0f);
+        inPos = 0;
+        wake();
+        count = 0;
+    }
+
+    /** While it isn't needed: keeps the last frame of input, at next to no cost, for wake(). */
+    void listen (double x) noexcept
+    {
+        inBuf[(size_t) inPos] = (float) x;
+        inPos = (inPos + 1) % n;
+    }
+
+    /** Starts shifting afresh from the input it already has: sound from the next sample or so. */
+    void wake() noexcept
+    {
         std::fill (acc.begin(), acc.end(), 0.0f);
         std::fill (wsum.begin(), wsum.end(), 0.0f);
         std::fill (lastPh.begin(), lastPh.end(), 0.0f);
         std::fill (psi.begin(), psi.end(), 0.0f);
-        inPos = count = 0;
+        count = ha - 1;
         synthPos = 0;
         clearPos = 0;
         readPos = 0.0;
@@ -536,7 +595,10 @@ struct Biquad
 class DigiTechWhammy final : public Pedal
 {
 public:
-    enum Knob { treadleK, selectorK, classicK, modelK, mixK };
+    enum Knob { treadleK, selectorK, classicK, modelK, mixK, dropK, dropOnK, momentaryK, whammyOnK };
+
+    /** Whether Drop Tune is sounding: its switch, turned over while MOMENTARY is held. */
+    static bool dropSounds (float dropOn, float momentary) noexcept { return (dropOn >= 0.5f) != (momentary >= 0.5f); }
 
     static PedalInfo makeInfo()
     {
@@ -551,12 +613,25 @@ public:
                              { "Classic / Chords", 1.0f, [] (float v) { return juce::String (v >= 0.5f ? "Classic" : "Chords"); } },
                              { "Model", 1.0f, [] (float v) { return juce::String (v >= 0.5f ? "Whammy V" : "Whammy II"); } },
                              { "II Mix", 1.0f, formatPercent },
+                             { "Drop Tune", rotaryValue (8, numDrops), [] (float v) { return dropName (rotaryIndex (v, numDrops)); } },
+                             { "Drop Tune On", 0.0f, [] (float v) { return juce::String (v >= 0.5f ? "On" : "Off"); } },
+                             { "Momentary", 0.0f, [] (float v) { return juce::String (v >= 0.5f ? "Held" : "Off"); } },
+                             { "Whammy On", 1.0f, [] (float v) { return juce::String (v >= 0.5f ? "On" : "Off"); } },
                          } };
         info.knobs[selectorK].rotaryNames = settingNames();
         info.knobs[classicK].isSwitch = true;
         info.knobs[classicK].positionNames = { "Chords", "", "Classic" };
         info.knobs[modelK].isSwitch = true;
         info.knobs[modelK].positionNames = { "II", "", "V" };
+        info.knobs[dropK].rotaryNames = dropNames();
+        info.knobs[dropK].help = "re-tunes the whole guitar by this many semitones, chords too.";
+        info.knobs[dropOnK].isFootswitch = true;
+        info.knobs[dropOnK].help = "switches Drop Tune in and out.";
+        info.knobs[momentaryK].isFootswitch = true;
+        info.knobs[momentaryK].isMomentary = true;
+        info.knobs[momentaryK].help = "while held, turns Drop Tune on if it's off, or off if it's on.";
+        info.knobs[whammyOnK].isFootswitch = true;
+        info.knobs[whammyOnK].help = "switches the treadle's half in and out. Turn it off to use Drop Tune alone.";
         return info;
     }
 
@@ -570,6 +645,8 @@ public:
             classicV[c].prepare (fs);
             classicII[c].prepare (fs);
             chords[c].prepare (fs);
+            drop[c].prepare (fs);
+            both[c].prepare (fs, 16); // up to three octaves
             for (auto* f : { &adc[c][0], &adc[c][1], &dac[c][0], &dac[c][1] })
                 f->lowPass (11000.0, fs, f == &adc[c][0] || f == &dac[c][0] ? 0.5412 : 1.3066);
         }
@@ -584,10 +661,12 @@ public:
             classicV[c].reset();
             classicII[c].reset();
             chords[c].reset();
+            drop[c].reset();
+            both[c].reset();
             for (auto& f : adc[c]) f.reset();
             for (auto& f : dac[c]) f.reset();
         }
-        primed = false;
+        primed = dropRuns = bothRun = false;
         noise = 0x2545f491u;
     }
 
@@ -604,6 +683,11 @@ public:
         const double classicT = knobs[classicK] >= 0.5f ? 1.0 : 0.0;
         const double modelT = isII ? 1.0 : 0.0;
         const double mixT = juce::jlimit (0.0f, 1.0f, knobs[mixK]);
+        const double whammyT = knobs[whammyOnK] >= 0.5f ? 1.0 : 0.0;
+        const int dropIndex = rotaryIndex (knobs[dropK], numDrops);
+        const double dropSemisT = dropSemitones (dropIndex);
+        const double dropDryT = dropAddsDry (dropIndex) ? 1.0 : 0.0;
+        const double dropT = dropSounds (knobs[dropOnK], knobs[momentaryK]) ? 1.0 : 0.0;
         if (! primed)
         {
             treadle = tTarget;
@@ -612,8 +696,32 @@ public:
             model = modelT;
             mix = mixT;
             semis = bendSemitones (s, treadle);
+            whammyLevel = whammyT;
+            dropLevel = dropT;
             primed = true;
         }
+
+        // Drop Tune's shifters rest while it's off
+        if (dropT > 0.0 && ! dropRuns)
+        {
+            for (int c = 0; c < chans; ++c)
+                drop[c].wake();
+            dropSemis = dropSemisT;
+            dropDry = dropDryT;
+            dropRuns = true;
+        }
+        else if (dropT <= 0.0 && dropLevel < 1.0e-4)
+        {
+            dropLevel = 0.0;
+            dropRuns = false;
+        }
+        // the second is for a Chords voice that is bent as well
+        const bool needBoth = dropRuns && (whammyT > 0.0 || whammyLevel > 1.0e-4) && (classicT < 1.0 || algo < 0.9999) && (modelT < 1.0 || model < 0.9999);
+        if (needBoth && ! bothRun)
+            for (int c = 0; c < chans; ++c)
+                both[c].wake();
+        bothRun = needBoth;
+
         const double glide = 1.0 - std::exp (-1.0 / ((isII ? 0.045 : 0.010) * fs));
         const double fade = 1.0 - std::exp (-1.0 / (0.012 * fs));
 
@@ -628,6 +736,15 @@ public:
             semis += fade * (bendSemitones (s, treadle) - semis);
             const double ratio = std::pow (2.0, semis / 12.0);
             const double wetGain = s.kind == Kind::detune ? treadle : 1.0;
+            whammyLevel += fade * (whammyT - whammyLevel);
+            double dropRatio = 1.0;
+            if (dropRuns)
+            {
+                dropLevel += fade * (dropT - dropLevel);
+                dropDry += fade * (dropDryT - dropDry);
+                dropSemis += fade * (dropSemisT - dropSemis);
+                dropRatio = std::pow (2.0, dropSemis / 12.0);
+            }
 
             for (int c = 0; c < chans; ++c)
             {
@@ -651,6 +768,26 @@ public:
                 if (model > 1.0e-4)
                     out += model * ((1.0 - mix) * x + mix * (dry * x + wetGain * wetII));
 
+                out = whammyLevel * out + (1.0 - whammyLevel) * x;
+
+                if (dropRuns)
+                {
+                    // everything but the Chords voice goes through Drop Tune's shifter; that voice is
+                    // shifted by both ratios at once
+                    const double voice = bothRun ? whammyLevel * (1.0 - model) * wetGain * (1.0 - algo) : 0.0;
+                    double tuned = drop[c].process (out - voice * poly, dropRatio);
+                    if (bothRun)
+                        tuned += voice * both[c].process (x, ratio * dropRatio);
+                    else
+                        both[c].listen (x);
+                    out = (1.0 - dropLevel) * out + dropLevel * (tuned + dropDry * out);
+                }
+                else
+                {
+                    drop[c].listen (out);
+                    both[c].listen (x);
+                }
+
                 d[i] = (float) out;
             }
         }
@@ -661,10 +798,11 @@ private:
     int numCh = 2;
     whammy::PitchTracker tracker[2];
     whammy::ClassicShifter classicV[2], classicII[2];
-    whammy::ChordShifter chords[2];
+    whammy::ChordShifter chords[2], drop[2], both[2];
     whammy::Biquad adc[2][2], dac[2][2];
     double treadle = 0.0, dry = 0.0, algo = 1.0, model = 0.0, mix = 1.0, semis = 0.0;
-    bool primed = false;
+    double whammyLevel = 1.0, dropLevel = 0.0, dropSemis = -1.0, dropDry = 0.0;
+    bool primed = false, dropRuns = false, bothRun = false;
     juce::uint32 noise = 0x2545f491u;
 };
 } // namespace pe
