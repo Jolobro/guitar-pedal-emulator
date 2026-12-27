@@ -99,7 +99,7 @@ static PanelDesign ssbsMini()
         printRotated (g, "AS", label, black, { 121.0f, 143.0f, 24.0f, 13.0f }, 63.0f);
         printRotated (g, "BASS", label, black, { -6.0f, 232.0f, 80.0f, 13.0f }, -63.0f);
         printRotated (g, "TREBLE", label, black, { 146.0f, 232.0f, 86.0f, 13.0f }, 63.0f);
-        print (g, "MINI", juce::Font (juce::FontOptions ("Futura", 23.0f, juce::Font::bold)).withExtraKerningFactor (0.12f),
+        print (g, "MINI", panelFont ("Futura", 23.0f, juce::Font::bold).withExtraKerningFactor (0.12f),
                black, { 60.0f, 259.0f, 108.0f, 24.0f });
 
         // ---- bottom triangle: SMALLSOUND / BIGSOUND, the footswitch inside ----

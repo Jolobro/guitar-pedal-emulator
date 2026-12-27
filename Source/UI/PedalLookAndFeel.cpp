@@ -1,4 +1,5 @@
 #include "PedalLookAndFeel.h"
+#include "PanelFonts.h"
 
 namespace pe
 {
@@ -77,8 +78,9 @@ void PedalLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     }
     if (style == "marshall" || style == "silverSkirt" || style == "chromeCap" || style == "davies" || style == "toneLok"
         || style == "glossyDome" || style == "whiteScallop" || style == "ehx"
-        || style == "bossBig" || style == "bossChecker" || style == "jhs" || style == "smoothBlack" || style == "klon" || style == "fender" || style == "trimmer" || style == "chaseBliss" || style == "bossOrange"
-        || style == "spaceEcho" || style == "ssbsWhite")
+        || style == "bossBig" || style == "bossChecker" || style == "jhs" || style == "jhsBlack" || style == "smoothBlack" || style == "klon" || style == "fender" || style == "fenderAmp" || style == "trimmer" || style == "chaseBliss" || style == "chaseBlissBlack" || style == "bossOrange" || style == "bossSmall" || style == "bossLine"
+        || style == "spaceEcho" || style == "ssbsWhite" || style == "moog" || style == "mantic" || style == "barGrip" || style == "mxr" || style == "eae"
+        || style == "fairfield" || style == "fairfieldLine" || style == "wideTop" || style == "clearBody" || style == "flatTop")
     {
         const auto pointer = juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("pointerColour", (juce::int64) 0xfff4f4f0));
         drawPanelKnob (g, style, centre, radius, angle, pointer, slider.isMouseOverOrDragging());
@@ -123,7 +125,7 @@ void PedalLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
 
 int PedalLookAndFeel::getSliderThumbRadius (juce::Slider& slider)
 {
-    if (slider.getProperties().getWithDefault ("knobStyle", {}).toString() == "fader")
+    if (slider.getProperties().getWithDefault ("knobStyle", {}).toString().startsWith ("fader"))
         return (int) slider.getProperties().getWithDefault ("faderIndent", 8);
     return LookAndFeel_V4::getSliderThumbRadius (slider);
 }
@@ -132,6 +134,23 @@ void PedalLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int wi
                                          float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle style,
                                          juce::Slider& slider)
 {
+    if (slider.getProperties().getWithDefault ("knobStyle", {}).toString() == "faderAcross")
+    {
+        // a glossy plastic bead in a slot the art has drawn, a little wider than tall
+        const auto colour = juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("pointerColour", (juce::int64) 0xfff4f4f0));
+        const auto w = (float) (2 * ((int) slider.getProperties().getWithDefault ("faderIndent", 11) - 3));
+        const auto bead = juce::Rectangle<float> (w, w * 0.74f).withCentre ({ sliderPos, (float) y + (float) height * 0.5f });
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillEllipse (bead.translated (0.8f, 1.8f));
+        g.setGradientFill (juce::ColourGradient (colour.brighter (slider.isMouseOverOrDragging() ? 0.35f : 0.15f), bead.getCentreX() - w * 0.1f, bead.getY() + bead.getHeight() * 0.25f,
+                                                 colour.darker (0.45f), bead.getX(), bead.getBottom() + 2.0f, true));
+        g.fillEllipse (bead);
+        g.setColour (juce::Colours::white.withAlpha (0.75f));
+        g.fillEllipse (juce::Rectangle<float> (w * 0.2f, w * 0.13f).withCentre ({ bead.getCentreX() - w * 0.06f, bead.getY() + bead.getHeight() * 0.27f }));
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.drawEllipse (bead, 0.8f);
+        return;
+    }
     if (slider.getProperties().getWithDefault ("knobStyle", {}).toString() != "fader")
     {
         LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
@@ -300,17 +319,49 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
                                       float angle, juce::Colour pointer, bool highlighted)
 {
     const auto lift = highlighted ? 0.06f : 0.0f;
-    // shadow on the enclosure
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    // shadow on the enclosure (Fairfield knobs draw their own: r is their pointer, not their body)
+    g.setColour (juce::Colours::black.withAlpha (style.startsWith ("fairfield") ? 0.0f : 0.45f));
     g.fillEllipse (c.x - r + 1.0f, c.y - r + 3.0f, r * 2.0f, r * 2.0f);
 
-    if (style == "jhs" || style == "jhsDot")
+    if (style == "mxr")
+    {
+        // eight scooped sides sloping up to a glossy top that catches the light, all one moulding
+        auto scooped = [&] (float radius)
+        {
+            juce::Path p;
+            for (int i = 0; i < 360; i += 2)
+            {
+                const auto a = juce::degreesToRadians ((float) i);
+                const auto peak = std::abs (std::cos (4.0f * (a - angle - juce::MathConstants<float>::pi / 8.0f)));
+                const auto rr = radius * (0.93f + 0.07f * peak);
+                const juce::Point<float> pt (c.x + rr * std::sin (a), c.y - rr * std::cos (a));
+                i == 0 ? p.startNewSubPath (pt) : p.lineTo (pt);
+            }
+            p.closeSubPath();
+            return p;
+        };
+        const auto body = scooped (r), top = scooped (r * 0.78f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3b3b3e).brighter (lift), c.x - r * 0.5f, c.y - r, juce::Colour (0xff050506), c.x + r * 0.4f, c.y + r, false));
+        g.fillPath (body);
+        for (int i = 0; i < 8; ++i) // the edges between the scoops
+            line (g, c, angle + juce::MathConstants<float>::pi * (0.125f + 0.25f * (float) i), r * 0.76f, r * 0.97f, 1.0f, juce::Colours::white.withAlpha (0.13f));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff55565a).brighter (lift), c.x - r * 0.5f, c.y - r * 0.7f, juce::Colour (0xff121214), c.x + r * 0.15f, c.y + r * 0.2f, false));
+        g.fillPath (top);
+        g.setColour (juce::Colours::white.withAlpha (0.16f));
+        g.strokePath (top, juce::PathStrokeType (0.8f));
+        line (g, c, angle, r * 0.22f, r * 0.8f, juce::jmax (2.4f, r * 0.11f), pointer);
+        return;
+    }
+
+    if (style == "jhs" || style == "jhsDot" || style == "jhsBlack")
     {
         // JHS: a round yellow skirt under a seven-lobed yellow cap that turns with the knob, a white
-        // line from the middle out across the cap; rotaries also carry a white dot on the skirt
-        const juce::Colour yellow (0xfff4c20d);
-        fillDisc (g, c, r, yellow.brighter (0.15f + lift), yellow.darker (0.35f));
-        g.setColour (juce::Colour (0xff8a6a00).withAlpha (0.6f));
+        // line from the middle out across the cap; rotaries also carry a white dot on the skirt.
+        // The black version has glossier edges and a dot on every knob
+        const bool black = style == "jhsBlack";
+        const juce::Colour yellow (black ? 0xff29292b : 0xfff4c20d);
+        fillDisc (g, c, r, yellow.brighter (0.15f + lift), yellow.darker (black ? 0.7f : 0.35f));
+        g.setColour ((black ? juce::Colours::black : juce::Colour (0xff8a6a00)).withAlpha (0.6f));
         g.drawEllipse (c.x - r + 0.5f, c.y - r + 0.5f, r * 2.0f - 1.0f, r * 2.0f - 1.0f, 1.0f);
         // the cap: seven rounded points with scooped sides between them (the reverse of a fluted edge)
         const auto capR = r * 0.8f;
@@ -329,10 +380,10 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         g.setGradientFill (juce::ColourGradient (yellow.brighter (0.35f + lift), c.x - capR * 0.4f, c.y - capR,
                                                  yellow.darker (0.12f), c.x + capR * 0.3f, c.y + capR, false));
         g.fillPath (cap);
-        g.setColour (juce::Colour (0xffb88f00).withAlpha (0.7f));
+        g.setColour (black ? juce::Colours::white.withAlpha (0.22f) : juce::Colour (0xffb88f00).withAlpha (0.7f));
         g.strokePath (cap, juce::PathStrokeType (0.8f));
         line (g, c, angle, r * 0.08f, capR * 0.72f, juce::jmax (2.2f, r * 0.1f), pointer);
-        if (style == "jhsDot")
+        if (style == "jhsDot" || black)
         {
             const auto dot = c + juce::Point<float> (std::sin (angle), -std::cos (angle)) * (r * 0.9f);
             g.setColour (pointer);
@@ -341,8 +392,9 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         return;
     }
 
-    if (style == "fender")
+    if (style == "fender" || style == "fenderAmp")
     {
+        const bool fromOne = style == "fenderAmp"; // 1 fully down, 10 fully up: no dot for zero
         // Fender Hammertone: a chrome skirt printed 1-10 that turns with the knob (the number at
         // 12 o'clock is the setting), under a black knurled cap with the F moulded in its top
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff4f5f6).brighter (lift), c.x - r * 0.5f, c.y - r * 0.8f,
@@ -353,10 +405,10 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         g.setColour (juce::Colours::white.withAlpha (0.5f));
         g.drawEllipse (c.x - r * 0.9f, c.y - r * 0.9f, r * 1.8f, r * 1.8f, 0.6f);
         // number n sits where the knob's own angle for n/10 maps to 12 o'clock (sliders run 225..495 degrees)
-        const auto numberFont = juce::Font (juce::FontOptions ("Helvetica Neue", juce::jmax (6.0f, r * 0.27f), juce::Font::bold));
-        for (int n = 0; n <= 10; ++n)
+        const auto numberFont = panelFont ("Helvetica Neue", juce::jmax (6.0f, r * 0.27f), juce::Font::bold);
+        for (int n = fromOne ? 1 : 0; n <= 10; ++n)
         {
-            const auto a = angle - juce::degreesToRadians (225.0f + 27.0f * (float) n);
+            const auto a = angle - juce::degreesToRadians (fromOne ? 225.0f + 30.0f * (float) (n - 1) : 225.0f + 27.0f * (float) n);
             const juce::Point<float> p (c.x + std::sin (a) * r * 0.79f, c.y - std::cos (a) * r * 0.79f);
             g.setColour (juce::Colour (0xff1a1a1c));
             if (n == 0)
@@ -382,7 +434,7 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         fillDisc (g, c, capR * 0.8f, juce::Colour (0xff2a2b2e).brighter (lift), juce::Colour (0xff0c0c0e));
         // the F, turning with the knob (upright at noon)
         juce::GlyphArrangement ga;
-        ga.addLineOfText (juce::Font (juce::FontOptions ("Georgia", capR * 1.2f, juce::Font::bold | juce::Font::italic)), "F", 0.0f, 0.0f);
+        ga.addLineOfText (panelFont ("Georgia", capR * 1.2f, juce::Font::bold | juce::Font::italic), "F", 0.0f, 0.0f);
         const auto bb = ga.getBoundingBox (0, -1, true);
         juce::Path f;
         ga.createPath (f);
@@ -612,6 +664,252 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         line (g, c, angle, r * 0.05f, r * 0.96f, juce::jmax (2.0f, r * 0.08f), juce::Colour (0xffffffff));
         return;
     }
+    if (style == "chaseBlissBlack")
+    {
+        // Chase Bliss black knob: a finely knurled black skirt, a spun black cap with a ring groove,
+        // and a flat coloured line from the centre out to the rim
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillEllipse (c.x - r, c.y - r + 2.5f, r * 2.0f, r * 2.0f);
+        auto skirt = flutedEdge (c, r, 52, 0.02f, angle);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3b3c3e).brighter (lift), c.x - r * 0.4f, c.y - r,
+                                                 juce::Colour (0xff08080a), c.x + r * 0.4f, c.y + r, false));
+        g.fillPath (skirt);
+        const auto capR = r * 0.84f;
+        fillDisc (g, c, capR, juce::Colour (0xff2b2d30).brighter (lift), juce::Colour (0xff131416));
+        for (float a : { 0.75f, 3.9f }) // the sheen of the spun metal
+        {
+            juce::Path sector;
+            sector.addPieSegment (c.x - capR * 0.72f, c.y - capR * 0.72f, capR * 1.44f, capR * 1.44f, a - 0.4f, a + 0.4f, 0.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.06f));
+            g.fillPath (sector);
+        }
+        g.setColour (juce::Colour (0xff050506));
+        g.drawEllipse (c.x - capR * 0.76f, c.y - capR * 0.76f, capR * 1.52f, capR * 1.52f, juce::jmax (0.8f, r * 0.05f));
+        line (g, c, angle, -r * 0.04f, r * 0.94f, juce::jmax (2.0f, r * 0.15f), pointer);
+        return;
+    }
+    if (style == "fairfield" || style == "fairfieldLine")
+    {
+        // Fairfield Circuitry: a black bakelite knob, its finely knurled skirt showing below the
+        // glossy cap, with a teardrop pointer that reaches past the edge. r is the pointer's reach.
+        const auto base = r * 0.72f;
+        auto at = [&] (float along, float across) // along the pointer, and to its right
+        {
+            return juce::Point<float> (c.x + std::sin (angle) * along + std::cos (angle) * across,
+                                       c.y - std::cos (angle) * along + std::sin (angle) * across);
+        };
+        juce::Path fin;
+        fin.startNewSubPath (at (r, 0.0f));
+        fin.quadraticTo (at (base * 1.08f, base * 0.12f), at (base * 0.84f, base * 0.52f));
+        fin.lineTo (at (base * 0.84f, -base * 0.52f));
+        fin.quadraticTo (at (base * 1.08f, -base * 0.12f), at (r, 0.0f));
+        fin.closeSubPath();
+        g.setColour (juce::Colours::black.withAlpha (0.28f));
+        g.fillEllipse (c.x - base, c.y - base + 3.0f, base * 2.0f, base * 2.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff6a6a6d).brighter (lift), at (r, 0.0f), juce::Colour (0xff1d1d1f), at (base * 0.7f, 0.0f), false));
+        g.fillPath (fin);
+        auto skirt = flutedEdge (c, base, 60, 0.02f, angle);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3c3c3f).brighter (lift), c.x, c.y - base, juce::Colour (0xff5c5c60), c.x, c.y + base, false));
+        g.fillPath (skirt);
+        g.setColour (juce::Colour (0xff0c0c0d));
+        g.strokePath (skirt, juce::PathStrokeType (0.9f));
+        // the cap, set slightly high because the photos look down on it
+        const auto capR = base * 0.87f;
+        const auto cap = juce::Point<float> (c.x, c.y - base * 0.06f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff434346).brighter (lift), cap.x - capR * 0.4f, cap.y - capR,
+                                                 juce::Colour (0xff111112), cap.x + capR * 0.3f, cap.y + capR, false));
+        g.fillEllipse (cap.x - capR, cap.y - capR, capR * 2.0f, capR * 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillEllipse (cap.x - capR * 0.72f, cap.y - capR * 0.84f, capR * 1.2f, capR * 0.62f);
+        g.setColour (juce::Colours::black.withAlpha (0.7f));
+        g.drawEllipse (cap.x - capR, cap.y - capR, capR * 2.0f, capR * 2.0f, 0.8f);
+        if (style == "fairfieldLine")
+            line (g, c, angle, base * 0.62f, r * 0.97f, juce::jmax (1.6f, r * 0.04f), juce::Colour (0xfff0f0ec));
+        else // a faint crease, so the small knobs can be read at a glance
+            line (g, c, angle, base * 0.9f, r * 0.94f, 1.2f, juce::Colours::white.withAlpha (0.45f));
+        return;
+    }
+    if (style == "barGrip")
+    {
+        // Fulltone OCD: a round black skirt, and a raised grip bar right across it carrying a white line
+        fillDisc (g, c, r, juce::Colour (0xff38383b).brighter (lift), juce::Colour (0xff070708));
+        g.setColour (juce::Colours::black);
+        g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.2f);
+        fillDisc (g, c, r * 0.86f, juce::Colour (0xff202023).brighter (lift), juce::Colour (0xff0d0d0f));
+        juce::Path bar;
+        bar.startNewSubPath (-r * 0.3f, -r * 0.88f);
+        bar.quadraticTo (0.0f, -r * 1.0f, r * 0.3f, -r * 0.88f);
+        bar.quadraticTo (r * 0.42f, 0.0f, r * 0.3f, r * 0.86f);
+        bar.quadraticTo (0.0f, r * 0.96f, -r * 0.3f, r * 0.86f);
+        bar.quadraticTo (-r * 0.42f, 0.0f, -r * 0.3f, -r * 0.88f);
+        bar.closeSubPath();
+        const auto turn = juce::AffineTransform::rotation (angle).translated (c);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillPath (bar, turn.translated (0.0f, 2.0f));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff57575b).brighter (lift), c.x - r * 0.5f, c.y - r * 0.8f,
+                                                 juce::Colour (0xff161618), c.x + r * 0.5f, c.y + r * 0.8f, false));
+        g.fillPath (bar, turn);
+        g.setColour (juce::Colours::white.withAlpha (0.16f));
+        g.strokePath (bar, juce::PathStrokeType (0.8f), turn);
+        line (g, c, angle, r * 0.12f, r * 0.9f, juce::jmax (2.0f, r * 0.08f), pointer);
+        return;
+    }
+    if (style == "eae")
+    {
+        // EAE Longsword: a glossy black skirt, a ribbed body, a spun-aluminium top whose light stays put
+        // as it turns, and a white line on the body with a dot on the skirt
+        fillDisc (g, c, r, juce::Colour (0xff3a3a3e).brighter (lift), juce::Colour (0xff050506));
+        g.setColour (juce::Colours::black);
+        g.drawEllipse (c.x - r + 0.5f, c.y - r + 0.5f, r * 2.0f - 1.0f, r * 2.0f - 1.0f, 1.0f);
+        const auto body = flutedEdge (c, r * 0.86f, 12, 0.06f, angle + juce::MathConstants<float>::pi / 12.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillPath (body, juce::AffineTransform::translation (0.0f, 1.5f));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4a4a4f).brighter (lift), c.x - r * 0.4f, c.y - r * 0.8f,
+                                                 juce::Colour (0xff09090a), c.x + r * 0.3f, c.y + r * 0.5f, false));
+        g.fillPath (body);
+        const auto topR = r * 0.61f;
+        line (g, c, angle, topR + r * 0.05f, r * 0.8f, juce::jmax (1.8f, r * 0.065f), juce::Colours::white);
+        const auto dot = c.getPointOnCircumference (r * 0.92f, angle);
+        g.setColour (juce::Colours::white);
+        g.fillEllipse (juce::Rectangle<float> (r * 0.1f, r * 0.1f).withCentre (dot));
+        g.setColour (juce::Colours::black.withAlpha (0.8f));
+        g.fillEllipse (c.x - topR - 1.0f, c.y - topR - 1.0f, topR * 2.0f + 2.0f, topR * 2.0f + 2.0f);
+        g.setColour (juce::Colour (0xffb4b4b6).brighter (lift));
+        g.fillEllipse (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f);
+        for (int i = 0; i < 4; ++i)
+            for (auto [half, alpha] : { std::pair { 0.55f, 0.18f }, std::pair { 0.36f, 0.22f }, std::pair { 0.18f, 0.3f } })
+            {
+                juce::Path wedge;
+                const auto mid = juce::MathConstants<float>::halfPi * (float) i + 0.7f;
+                wedge.addPieSegment (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f, mid - half, mid + half, 0.0f);
+                g.setColour ((i % 2 == 0 ? juce::Colours::white : juce::Colour (0xff55565a)).withAlpha (alpha));
+                g.fillPath (wedge);
+            }
+        g.setColour (juce::Colours::black.withAlpha (0.05f));
+        for (float q = 0.2f; q < 1.0f; q += 0.16f) // the lathe's rings
+            g.drawEllipse (c.x - topR * q, c.y - topR * q, topR * q * 2.0f, topR * q * 2.0f, 0.7f);
+        return;
+    }
+    if (style == "flatTop")
+    {
+        // Death By Audio Rooms: a tall black barrel with fine ribs, its flat aluminium top nearly as wide
+        auto barrel = flutedEdge (c, r, juce::jlimit (24, 60, juce::roundToInt (r * 1.4f)), 0.035f, angle);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillPath (barrel, juce::AffineTransform::translation (0.6f, 2.4f));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3c3c40).brighter (lift), c.x - r * 0.4f, c.y - r, juce::Colour (0xff060607), c.x + r * 0.3f, c.y + r, false));
+        g.fillPath (barrel);
+        const auto topR = r * 0.8f;
+        brushedDisc (g, c, topR);
+        for (int i = 0; i < 4; ++i)
+        {
+            juce::Path wedge; // the light on spun metal stays put as the knob turns
+            const auto mid = juce::MathConstants<float>::halfPi * (float) i + 0.75f;
+            wedge.addPieSegment (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f, mid - 0.4f, mid + 0.4f, 0.0f);
+            g.setColour ((i % 2 == 0 ? juce::Colours::white : juce::Colour (0xff77787c)).withAlpha (0.16f));
+            g.fillPath (wedge);
+        }
+        line (g, c, angle, 0.0f, topR * 0.95f, juce::jmax (1.8f, r * 0.06f), juce::Colour (0xff141416));
+        return;
+    }
+    if (style == "wideTop" || style == "clearBody")
+    {
+        // Death By Audio's knobs: a scalloped rim round a spun-aluminium top whose light stays put as it turns.
+        // Black with a white line (Fuzz War), or see-through with a black one (Space Bender)
+        const bool clear = style == "clearBody";
+        const auto topR = r * (clear ? 0.6f : 0.72f);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillEllipse (c.x - r + 0.6f, c.y - r + 2.2f, r * 2.0f, r * 2.0f);
+        if (clear)
+            fillDisc (g, c, r, juce::Colour (0xffc3ccc6).brighter (lift), juce::Colour (0xff6f7873));
+        else
+            fillDisc (g, c, r, juce::Colour (0xff2b2b2e).brighter (lift), juce::Colour (0xff040405));
+        const auto body = flutedEdge (c, r * 0.93f, 10, clear ? 0.09f : 0.055f, angle + juce::MathConstants<float>::pi / 10.0f);
+        g.setGradientFill (clear ? juce::ColourGradient (juce::Colour (0xffe9efea).brighter (lift), c.x - r * 0.5f, c.y - r * 0.8f, juce::Colour (0xff8b948f), c.x + r * 0.4f, c.y + r * 0.8f, false)
+                                 : juce::ColourGradient (juce::Colour (0xff505054).brighter (lift), c.x - r * 0.5f, c.y - r * 0.9f, juce::Colour (0xff0b0b0c), c.x + r * 0.2f, c.y + r * 0.4f, false));
+        g.fillPath (body);
+        g.setColour ((clear ? juce::Colour (0xff4f5853) : juce::Colours::white).withAlpha (clear ? 0.5f : 0.22f));
+        g.strokePath (body, juce::PathStrokeType (0.8f));
+        line (g, c, angle, topR - 1.0f, r * 0.97f, juce::jmax (2.0f, r * 0.075f), clear ? juce::Colour (0xff101211) : juce::Colour (0xfffafaf7));
+        if (clear)
+            line (g, c, angle, topR * 0.72f, topR, juce::jmax (1.6f, r * 0.055f), juce::Colour (0xff101211));
+        g.setColour (juce::Colours::black.withAlpha (clear ? 0.35f : 0.8f));
+        g.fillEllipse (c.x - topR - 0.8f, c.y - topR - 0.8f, topR * 2.0f + 1.6f, topR * 2.0f + 1.6f);
+        g.setColour (juce::Colour (0xffb9b9ba).brighter (lift));
+        g.fillEllipse (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f);
+        for (int i = 0; i < 4; ++i)
+            for (auto [half, alpha] : { std::pair { 0.6f, 0.16f }, std::pair { 0.4f, 0.2f }, std::pair { 0.2f, 0.26f } })
+            {
+                juce::Path wedge;
+                const auto mid = juce::MathConstants<float>::halfPi * (float) i + 0.65f;
+                wedge.addPieSegment (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f, mid - half, mid + half, 0.0f);
+                g.setColour ((i % 2 == 0 ? juce::Colours::white : juce::Colour (0xff6a6b6e)).withAlpha (alpha));
+                g.fillPath (wedge);
+            }
+        g.setColour (juce::Colours::black.withAlpha (0.05f));
+        for (float q = 0.15f; q < 1.0f; q += 0.13f)
+            g.drawEllipse (c.x - topR * q, c.y - topR * q, topR * q * 2.0f, topR * q * 2.0f, 0.7f);
+        if (clear) // the line runs on across the aluminium's edge
+            line (g, c, angle, topR * 0.72f, topR + 1.0f, juce::jmax (1.6f, r * 0.055f), juce::Colour (0xff101211));
+        return;
+    }
+    if (style == "mantic")
+    {
+        // Mantic Flex: a glossy knob moulded in one bright colour (passed as `pointer`): a round skirt,
+        // a scalloped body, a spun-aluminium top and a white line from the top to the edge
+        fillDisc (g, c, r, pointer.brighter (0.12f + lift), pointer.darker (0.45f));
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.drawEllipse (c.x - r + 0.4f, c.y - r + 0.4f, r * 2.0f - 0.8f, r * 2.0f - 0.8f, 0.8f);
+        const auto body = flutedEdge (c, r * 0.86f, 8, 0.13f, angle + juce::MathConstants<float>::pi / 8.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.22f));
+        g.fillPath (body, juce::AffineTransform::translation (0.0f, 1.8f));
+        g.setGradientFill (juce::ColourGradient (pointer.brighter (0.4f + lift), c.x - r * 0.4f, c.y - r * 0.9f,
+                                                 pointer.darker (0.12f), c.x + r * 0.2f, c.y + r * 0.6f, false));
+        g.fillPath (body);
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.strokePath (body, juce::PathStrokeType (0.8f));
+        const auto topR = r * 0.5f;
+        line (g, c, angle, topR, r * 0.98f, juce::jmax (2.2f, r * 0.11f), juce::Colour (0xfffbfbf6));
+        brushedDisc (g, c, topR);
+        for (int i = 0; i < 4; ++i)
+        {
+            juce::Path wedge; // the light on spun metal stays put as the knob turns
+            const auto mid = juce::MathConstants<float>::halfPi * (float) i + 0.5f;
+            wedge.addPieSegment (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f, mid - 0.25f, mid + 0.25f, 0.0f);
+            g.setColour ((i % 2 == 0 ? juce::Colours::white : juce::Colour (0xff2c2d30)).withAlpha (0.25f));
+            g.fillPath (wedge);
+        }
+        return;
+    }
+    if (style == "moog")
+    {
+        // Moogerfooger: a fluted black body on a round skirt, a white pointer from the cap to the
+        // edge, and a spun-aluminium cap whose light wedges stay put as it turns
+        fillDisc (g, c, r, juce::Colour (0xff232325).brighter (lift), juce::Colour (0xff050505));
+        const auto body = flutedEdge (c, r * 0.9f, 10, 0.12f, angle + juce::MathConstants<float>::pi / 10.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff48484c).brighter (lift), c.x - r * 0.4f, c.y - r,
+                                                 juce::Colour (0xff0a0a0b), c.x + r * 0.3f, c.y + r * 0.7f, false));
+        g.fillPath (body);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.strokePath (body, juce::PathStrokeType (0.7f));
+        const auto capR = r * 0.56f;
+        line (g, c, angle, capR, r * 0.98f, juce::jmax (2.0f, r * 0.11f), juce::Colour (0xfff7f7f4));
+        g.setColour (juce::Colours::black.withAlpha (0.7f));
+        g.fillEllipse (c.x - capR - 1.0f, c.y - capR - 1.0f, capR * 2.0f + 2.0f, capR * 2.0f + 2.0f);
+        g.setColour (juce::Colour (0xff85878b).brighter (lift));
+        g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
+        for (int i = 0; i < 4; ++i)
+            for (auto [half, alpha] : { std::pair { 0.42f, 0.28f }, std::pair { 0.26f, 0.35f }, std::pair { 0.12f, 0.45f } })
+            {
+                const auto mid = juce::MathConstants<float>::halfPi * (float) i + 0.12f;
+                juce::Path wedge;
+                wedge.addPieSegment (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f, mid - half, mid + half, 0.0f);
+                g.setColour ((i % 2 == 0 ? juce::Colours::white : juce::Colour (0xff2c2d30)).withAlpha (i % 2 == 0 ? alpha : alpha * 0.6f));
+                g.fillPath (wedge);
+            }
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.drawEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f, 0.8f);
+        return;
+    }
     if (style == "ssbsWhite")
     {
         // Smallsound/Bigsound Mini: a white plastic knob with ten rounded flutes round its side, a
@@ -677,6 +975,21 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         line (g, c, angle, capR * 0.25f, capR * 0.95f, juce::jmax (2.0f, r * 0.09f), juce::Colour (0xff141414));
         return;
     }
+    if (style == "bossSmall" || style == "bossLine")
+    {
+        auto skirt = flutedEdge (c, r, 18, 0.07f, angle);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3c3c3f).brighter (lift), c.x, c.y - r, juce::Colour (0xff060606), c.x, c.y + r, false));
+        g.fillPath (skirt);
+        const bool plain = style == "bossLine";
+        const auto cap = plain ? juce::Colour (0xff29292b) : pointer;
+        const auto capR = r * 0.74f;
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillEllipse (c.x - capR, c.y - capR + 1.2f, capR * 2.0f, capR * 2.0f);
+        g.setGradientFill (juce::ColourGradient (cap.brighter (0.25f + lift), c.x - capR * 0.5f, c.y - capR, cap.darker (0.45f), c.x + capR * 0.5f, c.y + capR, false));
+        g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
+        line (g, c, angle, plain ? r * 0.2f : capR * 0.3f, plain ? r * 0.95f : capR * 0.97f, juce::jmax (2.0f, r * 0.11f), plain ? pointer : juce::Colour (0xff141414));
+        return;
+    }
     if (style == "bossBig" || style == "bossChecker")
     {
         // Boss compact knobs: black skirt, big brushed warm-silver cap, the white line on the skirt
@@ -713,8 +1026,9 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         }
         line (g, c, angle, capR + 1.0f, r * 0.97f, juce::jmax (2.0f, r * 0.08f), juce::Colour (0xfff7f7f2));
         // the cap: a gold-tinted brushed aluminium disc lit from the top left
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8c7a4).brighter (lift), c.x - capR * 0.6f, c.y - capR,
-                                                 juce::Colour (0xff76664b), c.x + capR * 0.6f, c.y + capR, false));
+        const bool tinted = pointer != juce::Colour (0xfff4f4f0);
+        g.setGradientFill (juce::ColourGradient ((tinted ? pointer : juce::Colour (0xffd8c7a4)).brighter (lift), c.x - capR * 0.6f, c.y - capR,
+                                                 tinted ? pointer.darker (0.8f) : juce::Colour (0xff76664b), c.x + capR * 0.6f, c.y + capR, false));
         g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
         for (float rr = capR * 0.12f; rr < capR; rr += 1.2f)
         {

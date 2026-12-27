@@ -4,6 +4,7 @@
 #include "LovetoneParts.h"
 #include "NonlinearCircuit.h"
 #include "Pedal.h"
+#include "SharedSides.h"
 
 namespace pe
 {
@@ -155,11 +156,12 @@ public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
         numCh = juce::jlimit (1, 2, numChannels);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) numCh, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        oversampling = std::make_unique<Oversampler> (
+            (size_t) numCh, 2);
         oversampling->initProcessing ((size_t) maxBlockSize);
         for (auto& c : circuits)
             c.prepare (sampleRate * 4.0);
+        sides.prepare (sampleRate);
         curdsSm.reset (sampleRate * 4.0, 0.03);
         toneSm.reset (sampleRate * 4.0, 0.03);
         volumeSm.reset (sampleRate, 0.03);
@@ -172,8 +174,12 @@ public:
             oversampling->reset();
         for (auto& c : circuits)
             c.reset();
+        sides.reset();
         first = true;
     }
+
+    int latencySamples() const override { return latencyOf (oversampling); }
+    void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -198,12 +204,13 @@ public:
 
         const auto channels = juce::jmin ((size_t) numCh, block.getNumChannels());
         auto sub = block.getSubsetChannelBlock (0, channels);
+        const auto working = (size_t) sides.begin (sub, [this] { circuits[1] = circuits[0]; });
         auto up = oversampling->processSamplesUp (sub);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
             const auto f = (double) curdsSm.getNextValue();
             const auto t = (double) toneSm.getNextValue();
-            for (size_t ch = 0; ch < channels; ++ch)
+            for (size_t ch = 0; ch < working; ++ch)
             {
                 if (i % 16 == 0)
                     circuits[ch].setControls (f, t, m);
@@ -211,7 +218,9 @@ public:
                 x[i] = (float) circuits[ch].process ((double) x[i]);
             }
         }
+        sides.share (up);
         oversampling->processSamplesDown (sub);
+        sides.end (sub);
         for (size_t i = 0; i < sub.getNumSamples(); ++i)
         {
             const auto g = volumeSm.getNextValue();
@@ -225,7 +234,8 @@ private:
 
     int numCh = 2;
     bool first = true;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    std::unique_ptr<Oversampler> oversampling;
+    SharedSides sides;
     std::array<lt::BigCheeseCircuit, 2> circuits;
     juce::SmoothedValue<float> curdsSm, toneSm, volumeSm;
 };

@@ -1,0 +1,154 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>The Autopilot: scribbled collage</title>
+<meta name="claude:search" content="Interactive mockup of a guitar overdrive pedal called The Autopilot, drawn as a bleached blue and white late-1990s collage with motorway junctions, faceless businessmen shaking hands and safety-card symbols. Drag knobs, press buttons, flip the hatch and strum to move the VU meter.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Reenie+Beanie&family=Covered+By+Your+Grace&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#8fb3c6;color:#14283b;font:17px/1.5 "Helvetica Neue",Arimo,Arial,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:auto;padding:28px 18px 48px}
+h1{font-size:34px;line-height:1.05;margin:0 0 6px}p{margin:0 0 18px;max-width:64ch}
+#p{border-radius:12px;box-shadow:0 18px 34px #0f2a3d66;overflow:hidden}
+#p>svg{display:block;width:100%;user-select:none;-webkit-user-select:none}
+button{font:700 16px "Helvetica Neue",Arimo,Arial,sans-serif;min-height:44px;padding:0 18px;border:2px solid #14283b;border-radius:6px;background:#eef4f6;color:#14283b;cursor:pointer;margin:18px 8px 0 0}
+[data-k]{cursor:ns-resize;touch-action:none}[data-s],[data-p],.door{cursor:pointer}
+:focus{outline:none}:focus-visible{outline:3px solid #e2522b;outline-offset:2px}
+.door{transform-box:view-box;transform-origin:0 232px;transition:transform .45s cubic-bezier(.5,0,.2,1)}
+.open .door{transform:scaleY(.06)}.in{visibility:hidden}.open .in{visibility:visible}
+.in .val{fill:#10181f;stroke:#10181f}.hot{opacity:0}.lit>.hot{opacity:1}
+@media(prefers-reduced-motion:reduce){.door{transition:none}}
+</style></head><body><main>
+<h1>The Autopilot, scribbled collage</h1><p>Drag any knob up or down, press the buttons, open the hatch and strum to move the VU meter.</p>
+<div id="p"></div><button id="ob">Open the hatch</button><button id="st">Strum</button></main>
+<script>
+{
+const v={drive:.4,filter:.5,level:.6,handling:0,bass:.5,middle:.5,treble:.5,curve:0,stages:0,knee:.5,slope:0,pattern:1,gate:0,speed:.5,boost:.25,depth:.5},on={on:1,bst:1,spc:0},steps={curve:4,stages:4,pattern:3,slope:2};
+const N='#1c3146',O='#e2522b',I='#a9c9d8',F="'Helvetica Neue',Arimo,Arial,sans-serif",H="'Reenie Beanie',cursive",M="'Covered By Your Grace','Marker Felt',cursive";
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const P=(r,a)=>[r*Math.sin(a*Math.PI/180),-r*Math.cos(a*Math.PI/180)].map(n=>+n.toFixed(2)),R=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join(''),
+at=(x,y,s,e='')=>`<g transform="translate(${x} ${y})" ${e}>${s}</g>`,rc=(x,y,w,h,f,e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${e}/>`,ci=(x,y,r,f,e='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${e}/>`,
+TV=(x,y,s,z,f=N,e='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${f}" font-family="${F}" text-anchor="middle" ${e}>${s}</text>`,
+T=(x,y,s,z,f=N)=>`<text x="${x}" y="${y}" font-size="${(z*1.5).toFixed(1)}" fill="${f}" stroke="${f}" stroke-width=".25" font-family="${M}" text-anchor="middle" letter-spacing=".3">${s}</text>`,
+TL=(x,y,s,z,f=N,e='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${f}" font-family="${F}" ${e}>${s}</text>`,
+ln=(d,c=N,w=1.4,e='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${e}/>`,
+B='font-weight="700"';
+const scrib=(x,y,w,h,n,c,sw,o=1)=>{let d=`M${x} ${y+h/2}`;for(let i=1;i<=n;i++)d+=` Q${(x+w*rnd()).toFixed(1)} ${(y+h*rnd()).toFixed(1)} ${(x+w*i/n+(rnd()-.5)*w*.12).toFixed(1)} ${(y+(i%2?0:h)+(rnd()-.5)*h*.4).toFixed(1)}`;return ln(d,c,sw,`opacity="${o}"`)};
+const J=k=>(rnd()-.5)*2*k;
+const poly=(a,c,w,o=1)=>ln('M'+a.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L'),c,w,`opacity="${o}"`);
+const curve=(q,n=16)=>{const o=[];for(let i=0;i<q.length-1;i++){const a=q[i-1]||q[i],b=q[i],c=q[i+1],d=q[i+2]||c;for(let t=0;t<1;t+=1/n){const f=k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t*t*t);o.push([f(0),f(1)])}}o.push(q[q.length-1]);return o};
+// a road drawn in biro: each edge gone over several times, a scratchy hatch, a broken centre line
+const road=(q,w,c='#33607a',o=.85)=>{const m=curve(q),nr=m.map((p,i)=>{const a=m[Math.max(0,i-1)],b=m[Math.min(m.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[-(b[1]-a[1])/l,(b[0]-a[0])/l]}),off=(d,k)=>{let g=J(k);return m.map((p,i)=>{g=g*.8+J(k)*.6;return[p[0]+nr[i][0]*(d+g),p[1]+nr[i][1]*(d+g)]})};let r='';
+ for(const e of[-w/2,w/2])for(let k=0;k<6;k++)r+=poly(off(e,3),c,.5+rnd()*.8,o*(.55+rnd()*.45));
+ let z=[],from=0;const flush=()=>{if(z.length>3)r+=poly(z,c,.75,o*.75);z=[]};
+ m.forEach((p,i)=>{if(Math.sin(i*.19+w)>-.45){const d=(i%2?1:-1)*w*(.45+J(.2));z.push([p[0]+nr[i][0]*d+J(2),p[1]+nr[i][1]*d+J(2)])}else flush()});flush();
+ for(let i=2;i<m.length-3;i+=5)for(let k=0;k<2;k++)r+=ln(`M${m[i][0]+J(1)} ${m[i][1]+J(1)}L${m[i+2][0]+J(1.2)} ${m[i+2][1]+J(1.2)}`,'#fff',1.7);
+ return r};
+// black-pen figures: limbs and scribbled ball heads
+const K='#10181f';
+const limb=(a,w)=>{let r=poly(a,K,w*.72);for(let k=0;k<5;k++)r+=poly(a.map(p=>[p[0]+J(w*.42),p[1]+J(w*.3)]),K,.7+rnd()*.6);return r};
+const ball=(x,y,r)=>{let o=ci(x,y,r*.74,K);
+ for(let k=0;k<30;k++){const q=k<9?r*(.94+J(.05)):r*(.5+rnd()*.42),cx=x+J(k<9?r*.07:(r-q)*.75),cy=y+J(k<9?r*.07:(r-q)*.75),t0=rnd()*6.3,sq=1+J(.09),n=15;let a=[];for(let i=0;i<=n;i++){const t=t0+i/n*6.9,u=q*(1+.05*Math.sin(t*2+k));a.push([cx+u*sq*Math.cos(t),cy+u/sq*Math.sin(t)])}o+=poly(curve(a,4),K,.7+rnd()*.7)}
+ for(let k=0;k<9;k++){const h=rnd()*6.3,q=r*(.2+rnd()*.5);o+=ln(`M${(x+q*Math.cos(h)).toFixed(1)} ${(y+q*Math.sin(h)).toFixed(1)}q${J(2).toFixed(1)} ${J(2).toFixed(1)} ${J(4).toFixed(1)} ${J(4).toFixed(1)}`,'#eaf2f5',.8)}return o};
+// knob: the same scribbled ball as the heads, with a scratched-in white pointer
+// controls use their own random stream so the background scribbles never shift
+let cs=99;const own=f=>(...a)=>{const q=seed;seed=cs;const o=f(...a);cs=seed;seed=q;return o};
+const knob=own((k,x,y,r,name)=>at(x,y,ci(0,0,r+9,'transparent')+R(11,i=>{const a=-135+27*i,p=P(r+4,a),q=P(r+(i%5?7.5:10.5),a);return ln(`M${p[0]+J(.6)} ${p[1]+J(.6)}L${q[0]+J(.9)} ${q[1]+J(.9)}`,K,i%5?1.2:1.7)})+`<g class="rot">${ball(0,0,r)}${[0,1,2,3].map(()=>ln(`M${J(1)} ${-r*.12+J(1.5)}L${J(r*.07)} ${-r*.93+J(1)}`,'#fff',r>15?1.7:1.4)).join('')}</g>`,`data-k="${k}" tabindex="0" role="slider" aria-label="${name}" aria-valuemin="0" aria-valuemax="100"`)+T(x,y+r+(r>15?20:17),name,name.length>9?9.6:r>15?11.5:10)+val(k,x,y-r-(r>15?12:11),r>15?12:10.5));
+const frame=own((x,y,w,h,g=1.6)=>R(3,k=>{const q=()=>J(g);return ln(`M${x+q()-1.5} ${y+q()}Q${x+w/2} ${y+q()*1.5} ${x+w+q()+1.5} ${y+q()}M${x+w+q()} ${y+q()-1.5}Q${x+w+q()*1.5} ${y+h/2} ${x+w+q()} ${y+h+q()+1.5}M${x+w+q()+1.5} ${y+h+q()}Q${x+w/2} ${y+h+q()*1.5} ${x+q()-1.5} ${y+h+q()}M${x+q()} ${y+h+q()+1.5}Q${x+q()*1.5} ${y+h/2} ${x+q()} ${y+q()-1.5}`,K,.8+rnd()*.7)}));
+const blob=(a,n=26)=>{const xs=a.map(p=>p[0]),ys=a.map(p=>p[1]);let r=`<path d="M${a.join('L')}Z" fill="${K}"/>`;for(let k=0;k<4;k++)r+=`<path d="M${a.map(p=>[p[0]+J(1.5),p[1]+J(1.5)]).join('L')}Z" fill="none" stroke="${K}" stroke-width=".9" stroke-linejoin="round"/>`;return r+ln(`M${xs[0]+2} ${ys[0]+4}l${2+J(1)} ${7+J(2)}`,'#eaf2f5',.8)};
+const deal=()=>
+ // left: guitar case in the other hand
+ limb([[96,70],[94,85],[95,99]],4.6)+limb([[95,100],[87,102]],3.4)+limb([[101,70],[104,86],[103,99]],4.6)+limb([[103,100],[111,102.5]],3.4)+blob([[92,42],[104,42],[108,72],[90,73]])+limb([[94,45],[86,57],[84,71]],4.4)+limb([[84,71],[82,76]],3.2)
+ +limb([[101,46],[114,58],[131,65]],4.6)+ball(98,23,18.5)
+ // right: striding, briefcase
+ +limb([[176,70],[169,85],[162,98]],5)+limb([[162,99],[153,100.500]],3.6)+limb([[182,70],[190,84],[193,98]],5)+limb([[193,99],[186,102.500]],3.600)+blob([[172,41],[184,41],[191,71],[171,73]])
+ +limb([[174,46],[156,60],[133,65]],4.6)+limb([[184,46],[195,57],[201,69]],4.4)+blob([[190,72],[213,68],[217,85],[194,90]])+limb([[198,70],[199,66],[205,65],[206,69]],1.5)+ball(180,22,19.5)
+ +blob([[127,62],[137,62],[138,68],[128,69]])+limb([[130,69],[128,73]],1.6);
+const val=(k,x,y,z=11.5)=>`<text class="val" data-v="${k}" x="${x}" y="${y}" font-size="${(z*1.45).toFixed(1)}" fill="#b83a17" stroke="#b83a17" stroke-width=".25" font-family="${M}" text-anchor="middle" letter-spacing=".3"></text>`;
+const box=(x,y,w,h,f='#f7fafa',o=.8)=>rc(x,y,w,h,f,`rx="3" opacity="${o}"`)+frame(x,y,w,h);
+const pick=(k,i,x,y,w,h,name,ic,z=9.5)=>at(x,y,rc(1.5,2.5,w,h,'#7fa3b5','rx="4" opacity=".7"')+rc(0,0,w,h,'#fbfcfb','rx="3"')+`<g class="hot">${rc(2.5,2.5,w-5,h-5,'#ffb59b','rx="2.5"')}</g>`+frame(0,0,w,h,1)+(ic?at(w/2,h*.37,ic):'')+T(w/2,ic?h-7:h/2+z*.36,name,z,N,B),`class="pk" data-p="${k}:${i}" tabindex="0" role="button" aria-label="${k} ${name}"`);
+const wave=f=>{let d='';for(let i=0;i<=40;i++){const x=-15+30*i/40,y=-9*f(3*Math.sin(i/40*2*Math.PI));d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}return ln('M-17 0H17',N,.6,'opacity=".5"')+ln(d,N,1.9)};
+const waves=[Math.tanh,x=>x>0?Math.tanh(x):.5*Math.tanh(x/.6),x=>Math.sin(x*1.45),x=>Math.tanh(1.4*(Math.abs(x)-.9))];
+const sym={
+plane:c=>`<path fill="${c}" transform="rotate(48) scale(.62)" d="M0 -20C3 -20 4 -15 4 -10V-5L20 6V10L4 5V13L9 17V20L0 18 -9 20V17L-4 13V5L-20 10V6L-4 -5V-10C-4 -15 -3 -20 0 -20Z"/>`,
+car:c=>ln('M-12 5V0L-8 -1 -5 -7H5L9 -1 12 0V5ZM-5 -7V-1M-9 -1H9',c,1.5)+ci(-7,5.5,2.8,'#fff',`stroke="${c}" stroke-width="1.5"`)+ci(7,5.5,2.8,'#fff',`stroke="${c}" stroke-width="1.5"`),
+brief:c=>ln('M-11 -5H11V9H-11ZM-4 -5V-9H4V-5M-11 1H11M0 -1V3',c,1.5),
+fall:c=>ci(-6,-8,3,c)+ln('M-4 -5L3 2M-2 -3L6 -7M-2 -3L-9 1M3 2L11 1M3 2L5 10',c,2.2),
+brace:c=>ci(1,-6,3.2,c)+ln('M-7 8V-1M-7 5H4V11M-5 4C-6 -2 -4 -4 0 -2L5 2M-10 -8V11',c,2.1),
+home:c=>ln('M-11 0L0 -10 11 0M-8 -2V10H8V-2M-2 10V3H3V10',c,1.5),
+pylon:c=>ln('M-7 11L-2 -11H2L7 11M-5 3H5M-5 3L4 -4M5 3L-4 -4M-10 -6H10M-10 -6V-3M10 -6V-3',c,1.3),
+fam:c=>ci(-7,-7,2.8,c)+ci(3,-5,2.4,c)+ci(10,0,1.9,c)+ln('M-7 -4V4L-10 11M-7 4L-4 11M-11 0L-3 1L3 1M3 -2V5L1 11M3 5L6 11M3 1L10 5M10 2V7L8.500 11M10 7L12 11',c,1.7),
+no:c=>ci(0,0,10.5,'none',`stroke="${O}" stroke-width="2.6"`)+ln('M-7.400 -7.400L7.400 7.400',O,2.6)};
+const S=(n,x,y,k=1,c=N)=>at(x,y,`<g transform="scale(${k})">${sym[n](c)}</g>`);
+let s=`<svg viewBox="0 0 560 450" role="group" aria-label="The Autopilot pedal"><defs>
+<filter id="ruf" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="rag" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="9"/><feDisplacementMap in="SourceGraphic" scale="16"/></filter>
+<filter id="bl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="gr" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2"/><feColorMatrix values="0 0 0 0 .08 0 0 0 0 .2 0 0 0 0 .3 0 0 0 1.6 -.86"/></filter>
+<linearGradient id="vf" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset="1" stop-color="#ead9a6"/></linearGradient>
+<linearGradient id="gl" x2=".5" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".4" stop-color="#fff" stop-opacity=".08"/><stop offset=".41" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<clipPath id="dc"><rect x="14" y="232" width="532" height="108" rx="7"/></clipPath><clipPath id="vc"><rect x="363" y="21" width="176" height="102"/></clipPath></defs>`;
+s+=rc(0,0,560,450,'#d3e2e9')+`<g filter="url(#bl)">${ci(80,60,90,'#fff')+ci(300,20,70,'#9cc0d1')+ci(500,190,100,'#fff')+ci(60,300,80,'#8fb7ca')+ci(330,430,110,'#f8fbfb')+ci(530,430,70,'#7faabf')}</g>`;
+s+=road([[-20,150],[70,128],[170,150],[290,142],[400,96],[500,92],[590,130]],27)+road([[-20,420],[60,350],[190,372],[262,300],[215,180],[110,165],[46,240],[70,380],[200,460]],22)+road([[330,470],[372,385],[480,350],[498,262],[400,216],[318,300],[400,385],[520,392],[590,350]],22)+road([[150,-20],[180,50],[246,110],[262,220],[320,350],[450,408],[590,414]],16);
+s+=`<g filter="url(#rag)">`+rc(-10,128,240,26,'#fff','opacity=".75"')+rc(360,206,220,30,'#fff','opacity=".7"')+rc(150,334,190,22,'#fff','opacity=".85"')+rc(440,-8,130,22,I)+'</g>';
+s+=scrib(10,122,150,24,16,'#fff',3.4,.9)+scrib(400,330,150,26,18,'#fff',3,.9)+scrib(200,214,150,18,14,'#fff',2.4,.9);
+s+=box(14,14,334,116)+['drive','filter','level','handling'].map((n,i)=>knob(n,58+82*i,75,21,n[0].toUpperCase()+n.slice(1))).join('');
+// VU meter, drawn in pen: output level, voltage-law scale
+const vx=451,vy=134,ang=q=>-46+92*q,qdb=d=>10**(d/20)/10**(3/20),vr=80,RD='#c8391b';
+s+=own(()=>{let o=rc(356,14,190,116,'#f7f4e6','rx="3"');
+ // thick scribbled bezel, wandering round the edge
+ for(let k=0;k<16;k++){const d=k*.42,q=()=>J(1.3);o+=ln(`M${357+d+q()} ${15+d+q()}L${451+q()} ${15+d+q()}L${545-d+q()} ${15+d+q()}L${545-d+q()} ${72+q()}L${545-d+q()} ${129-d+q()}L${451+q()} ${129-d+q()}L${357+d+q()} ${129-d+q()}L${357+d+q()} ${72+q()}Z`,K,.8+rnd()*.8)}
+ const arc=(a,b,r,g)=>R(1,()=>{const m=[];for(let t=0;t<=1.001;t+=.05){const c=P(r+J(g),a+(b-a)*t);m.push([vx+c[0],vy+c[1]])}return poly(curve(m,3),g>1.2?RD:K,.8+rnd()*.7)});
+ o+=`<g clip-path="url(#vc)">`+R(4,()=>arc(ang(0)-J(1.5),ang(qdb(0))+J(1.5),vr,.8));
+ // red zone: a scribbled zigzag between two rough arcs
+ let z=[];for(let t=0;t<=1.001;t+=.035){const c=P(vr+(z.length%2?-6.500:1)+J(1.2),ang(qdb(0)+(1-qdb(0))*t));z.push([vx+c[0],vy+c[1]])}
+ o+=poly(z,RD,1.7)+R(2,()=>arc(ang(qdb(0)),ang(1)+J(1),vr-1,1.3));
+ o+=[-20,-10,-7,-5,-3,-1,0,1,2,3].map(d=>{const a=ang(qdb(d)),c=d>0?RD:K,t=P(vr+15,a);return R(2,()=>{const p=P(vr-1+J(1),a+J(.5)),q=P(vr+6+J(1.2),a+J(.6));return ln(`M${vx+p[0]} ${vy+p[1]}L${vx+q[0]} ${vy+q[1]}`,c,1.2)})+T(vx+t[0],vy+t[1]+4.500,Math.abs(d),8.800,c)}).join('');
+ o+=T(451,98,'VU',17,K)+ln('M371 34l8 .6',K,1.8)+ln('M522 34l9 -.4M526.500 29.500l.4 9',RD,1.8);
+ o+=at(vx,vy,`<g class="ndl">${R(3,()=>ln(`M${J(1)} 0L${J(.9)} -45L${J(.7)} ${-88+J(1.5)}`,K,1))}</g>`)+`<g class="hub">${ball(vx,vy-6,14)}</g></g>`;return o})();
+s+=box(14,138,276,86)+T(42,156,'Curve',11.5,N,B)+R(4,i=>pick('curve',i,24+65*i,162,59,53,['Tanh','Tube','Fold','Rectify'][i],wave(waves[i]),10.5));
+s+=box(298,138,248,86)+['bass','middle','treble'].map((n,i)=>knob(n,340+82*i,182,15,n[0].toUpperCase()+n.slice(1))).join('');
+// hatch
+const lb=(x,t)=>T(x,263,t,10.5,N,B);
+s+=`<g class="h">${rc(14,232,532,108,'#8fb4c5',`rx="7" stroke="${N}" stroke-width="2"`)+rc(17,235,526,8,N,'opacity=".25"')}<g class="in">`+knob('knee',52,289,14,'Knee')+R(4,i=>pick('stages',i,96+25*i,271,22,34,i+1,'',11))+lb(145,'Stages')+R(2,i=>pick('slope',i,214+30*i,271,27,34,['6','12'][i],'',11))+lb(242,'Slope')+R(3,i=>pick('pattern',i,291+53*i,271,50,34,['Sustain','Freeze','Feedback'][i],'',8.6))+lb(369,'Special type')+knob('gate',472,289,14,'Gate')+knob('speed',517,289,14,'Speed')+'</g>';
+s+=`<g class="door" tabindex="0" role="button" aria-label="Hatch"><g clip-path="url(#dc)">`+rc(14,232,532,108,'#b9d2de')+`<g filter="url(#bl)">${ci(100,250,50,'#fff')+ci(300,330,60,'#86aec2')+ci(470,270,70,'#fff')}</g>`+road([[0,330],[90,290],[200,318],[300,272],[430,248],[580,300]],24)+road([[236,215],[250,280],[330,310],[390,350]],15)+road([[10,215],[52,270],[30,320],[70,350]],15)+road([[420,350],[470,300],[540,290],[560,220]],15);
+s+=`<g filter="url(#rag)">${rc(40,246,190,30,'#fff','opacity=".8"')+rc(300,300,230,34,'#fff','opacity=".85"')+rc(252,274,240,24,'#e6eff3','opacity=".9"')}</g>`+scrib(20,240,70,90,14,'#fff',3,.85);
+s+=scrib(70,240,150,96,30,'#fff',5,.8)+at(4,233,deal())+S('plane',141,254,.8,O);
+s+=TL(262.500,271.500,'The Autopilot',38,'#6f9db3',B+' letter-spacing="-1.6" opacity=".55"')+TL(260,269,'The Autopilot',38,N,B+' letter-spacing="-1.6"');
+s+=TL(262,284,'this equipment is fully automatic. you may now relax.',8.500)+TL(262,294,'in the event of silence, check that the cable is connected',8.500)+ln('M261 291.500C330 289 400 293 482 290.500',N,1.5);
+s+=`<g filter="url(#ruf)">${['fam','car','home','brief','brace','pylon','no'].map((n,i)=>S(n,274+31*i,316,.95)).join('')}</g>`;
+s+=`<text x="484" y="322" font-size="21" fill="${O}" font-family="${H}" transform="rotate(-5 500 320)">lift here</text>`+ln('M516 306C528 300 532 290 529 278M524 284L529 277 534 283',O,1.8)+`</g>${rc(14,232,532,108,'none',`rx="7" stroke="${N}" stroke-width="2.2"`)}</g></g>`;
+// footswitches
+const fs=(k,x,w,name,ic,c)=>at(x,0,rc(2,353,w,82,'#6f97ab','rx="8" opacity=".7"')+rc(0,349,w,82,'#fbfcfb','rx="5"')+frame(0,349,w,82,1.8)+rc(6,355,w-12,70,'#dfeaef','rx="5"')+`<g data-l="${k}">${rc(14,363,w-28,24,'#a9bfca')+T(w/2,380,'Off',13,'#5b7485',B)}<g class="hot">${rc(14,363,w-28,24,c)+T(w/2,380,'On',13,N,B)}</g></g>`+frame(14,363,w-28,24,1)+T(w/2+(ic?11:0),411,name,15,N,B)+(ic?S(ic,w/2-name.length*3.9-9,406,.9):''),`data-s="${k}" tabindex="0" role="button" aria-label="${name}"`);
+s+=fs('bst',14,118,'Boost','','#ff9d7c')+box(140,349,74,82)+knob('boost',177,391,16,'Boost level');
+s+=fs('on',226,108,'Pedal','plane','#a5e0c2')+box(346,349,74,82)+knob('depth',383,391,16,'Depth')+fs('spc',428,118,'Special','fall','#ffd97a');
+s+=rc(0,0,560,450,'none','class="grain" filter="url(#gr)" opacity=".28" pointer-events="none"').replace('fill="none"','fill="#fff"')+rc(1,1,558,448,'none','rx="11" stroke="#fff" stroke-opacity=".7" stroke-width="2" pointer-events="none"')+'</svg>';
+const root=document.getElementById('p');root.innerHTML=s;
+const eq=x=>{const d=(x-.5)*24;return Math.abs(d)<.05?'0 dB':(d>0?'+':'−')+Math.abs(d).toFixed(1)},sg=x=>x.toFixed(1).replace('-','−');
+const fmt={drive:x=>(x*36).toFixed(1)+' dB',filter:x=>Math.round(800*10**x)+' Hz',level:x=>sg(x*36-30)+' dB',handling:x=>x<.005?'Off':Math.round(20*20**x)+' Hz',bass:eq,middle:eq,treble:eq,knee:x=>{const a=Math.round((x-.5)*200);return Math.abs(a)<1?'0':(a>0?'+':'−')+Math.abs(a)},stages:x=>Math.round(x*3)+1+'x',slope:x=>x<.5?'6 dB':'12 dB',pattern:x=>['Sustain','Freeze','Feedback'][Math.round(x*2)],gate:x=>x<.005?'Off':sg(-90+50*x).replace(/\.\d/,'')+' dB',speed:x=>Math.round(20*20**x)+' ms',depth:x=>Math.round(x*100)+'%',boost:x=>'+'+(x*20).toFixed(1)+' dB'};
+const Q=(q,f)=>root.querySelectorAll(q).forEach(f);
+const draw=()=>{Q('[data-k]',g=>{const k=g.dataset.k;g.querySelector('.rot').setAttribute('transform',`rotate(${-135+270*v[k]})`);g.setAttribute('aria-valuenow',Math.round(v[k]*100))});Q('[data-v]',t=>t.textContent=fmt[t.dataset.v](v[t.dataset.v]));Q('[data-l]',g=>g.classList.toggle('lit',!!on[g.dataset.l]));Q('[data-p]',g=>{const[k,i]=g.dataset.p.split(':');g.classList.toggle('lit',Math.round(v[k]*(steps[k]-1))==i)})};
+const setK=(k,x)=>{v[k]=Math.max(0,Math.min(1,x));draw()};
+let drag=null;
+root.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-k]');if(g){drag={k:g.dataset.k,y:e.clientY,v:v[g.dataset.k]};e.preventDefault()}});
+addEventListener('pointermove',e=>{if(drag)setK(drag.k,drag.v+(drag.y-e.clientY)/160)});addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
+const ob=document.getElementById('ob'),flip=()=>{ob.textContent=root.querySelector('.h').classList.toggle('open')?'Close the hatch':'Open the hatch'};
+const act=t=>{let g;if(g=t.closest('[data-s]')){on[g.dataset.s]^=1;draw()}else if(g=t.closest('[data-p]')){const[k,i]=g.dataset.p.split(':');setK(k,i/(steps[k]-1))}else if(t.closest('.door'))flip();else return 0;return 1};
+root.addEventListener('click',e=>act(e.target));ob.onclick=flip;
+root.addEventListener('keydown',e=>{const g=e.target.closest('[data-k]'),d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(g&&d){setK(g.dataset.k,v[g.dataset.k]+d*.05);e.preventDefault()}else if((e.key=='Enter'||e.key==' ')&&act(e.target))e.preventDefault()});
+let env=0,pos=0,last=0,run=0;const nd=root.querySelector('.ndl'),put=()=>nd.setAttribute('transform',`rotate(${ang(pos)})`);
+const tick=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;env*=Math.exp(-dt/1.6);const g=10**((v.drive*36+(on.bst?v.boost*20:0)+Math.round(v.stages*3)*v.drive*36)/20),x=on.on?Math.tanh(env*.12*g)*10**((v.level*36-30)/20)*1.9:env*.35;pos+=(Math.min(1.04,x)-pos)*Math.min(1,dt*9);put();if(env>.0004||pos>.003)requestAnimationFrame(tick);else{run=0;pos=0;put()}};
+const strum=()=>{env=1;if(!run){run=1;last=performance.now();requestAnimationFrame(tick)}};document.getElementById('st').onclick=strum;
+put();draw();strum();if(location.hash=='#open')flip();
+// #layer-xxx: the image layers for the plugin (see render.sh)
+const layer=(location.hash.match(/^#layer-(\w+)/)||[])[1];
+if(layer){document.body.replaceChildren(root);const css=document.createElement('style');
+ const base='html,body{background:none!important}#p{position:absolute;left:0;top:0;width:560px;border-radius:0;box-shadow:none}.rot,.ndl,.hub,.val{visibility:hidden!important}';
+ const only=q=>`#p>svg *{visibility:hidden}clipPath *{visibility:visible!important}${q}{visibility:visible!important}`;
+ css.textContent={base:base+'.door{display:none}.in{visibility:visible}',lit:base+'.door{display:none}.in{visibility:visible}.hot{opacity:1!important}',
+  door:base+only('.door *,.grain')+'.grain{clip-path:url(#dc)}.door{transition:none}',knobs:base.replace('.rot,.ndl,.hub,.val','.ndl,.val')+'.door,.grain{display:none}'+only('.rot,.rot *,.hub,.hub *'),glyphs:'html,body{background:none!important}'}[layer];
+ if(layer=='base'||layer=='lit'){Q('.hot',h=>h.style.opacity=layer=='lit'?1:0)}
+ if(layer=='knobs')Q('.rot',g=>g.removeAttribute('transform'));
+ document.head.append(css);
+ if(layer=='glyphs'){const G='0123456789.-+ dBHzms%Of';document.fonts.load("64px 'Covered By Your Grace'").then(()=>{const c=document.createElement('canvas').getContext('2d');c.font="64px 'Covered By Your Grace','Marker Felt'";
+  document.body.innerHTML=`<svg style="position:absolute;left:0;top:0;display:block" width="1920" height="96">${[...G].map((g,i)=>`<text x="${i*80+12}" y="68" font-size="64" font-family="'Covered By Your Grace','Marker Felt'" stroke="#000" stroke-width="1">${g}</text>`).join('')}</svg><p style="display:none">ADVANCES ${[...G].map(g=>(c.measureText(g).width/64).toFixed(4)).join(', ')}</p>`})}}
+}
+</script></body></html>

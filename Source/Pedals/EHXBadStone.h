@@ -2,6 +2,7 @@
 
 #include "EHXParts.h"
 #include "Pedal.h"
+#include "SharedSides.h"
 
 #include <array>
 
@@ -144,8 +145,10 @@ public:
 
     void prepare (double sampleRate, int, int numChannels) override
     {
-        numCh = juce::jmax (1, numChannels);
-        circuit.prepare (sampleRate);
+        numCh = juce::jlimit (1, 2, numChannels);
+        for (auto& c : circuits)
+            c.prepare (sampleRate);
+        sides.prepare (sampleRate);
         for (auto* s : { &rateSm, &fbSm, &manualSm })
             s->reset (sampleRate, 0.05);
         first = true;
@@ -153,7 +156,9 @@ public:
 
     void reset() override
     {
-        circuit.reset();
+        for (auto& c : circuits)
+            c.reset();
+        sides.reset();
         first = true;
     }
 
@@ -172,26 +177,28 @@ public:
 
         ehx::BadStoneCircuit::Controls c;
         c.manualMode = knobs[mode] < 0.5f;
-        const auto channels = juce::jmin ((size_t) numCh, block.getNumChannels());
+        block = block.getSubsetChannelBlock (0, juce::jmin ((size_t) numCh, block.getNumChannels()));
+        const auto working = sides.begin (block, [this] { circuits[1] = circuits[0]; });
         for (size_t i = 0; i < block.getNumSamples(); ++i)
         {
             c.rate = rateSm.getNextValue();
             c.feedback = fbSm.getNextValue();
             c.manual = manualSm.getNextValue();
-            circuit.setControls (c);
-            double in = 0.0;
-            for (size_t ch = 0; ch < channels; ++ch)
-                in += block.getSample ((int) ch, (int) i);
-            const auto out = (float) circuit.process (in / (double) channels);
-            for (size_t ch = 0; ch < channels; ++ch)
-                block.setSample ((int) ch, (int) i, out);
+            for (int ch = 0; ch < working; ++ch)
+            {
+                circuits[(size_t) ch].setControls (c);
+                block.setSample (ch, (int) i, (float) circuits[(size_t) ch].process (block.getSample (ch, (int) i)));
+            }
         }
+        sides.share (block);
+        sides.end (block);
     }
 
 private:
     int numCh = 2;
     bool first = true;
-    ehx::BadStoneCircuit circuit;
+    std::array<ehx::BadStoneCircuit, 2> circuits; // left and right
+    SharedSides sides;
     juce::SmoothedValue<float> rateSm, fbSm, manualSm;
 };
 } // namespace pe

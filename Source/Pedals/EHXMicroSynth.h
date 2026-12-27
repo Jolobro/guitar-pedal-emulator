@@ -2,6 +2,7 @@
 
 #include "EHXParts.h"
 #include "Pedal.h"
+#include "SharedSides.h"
 
 #include <array>
 #include <cmath>
@@ -277,10 +278,11 @@ public:
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
-        numCh = juce::jmax (1, numChannels);
+        numCh = juce::jlimit (1, 2, numChannels);
         oversampling.initProcessing ((size_t) juce::jmax (1, maxBlockSize));
-        circuit.prepare (sampleRate * 2.0);
-        mono.setSize (1, juce::jmax (1, maxBlockSize));
+        for (auto& circuit : circuits)
+            circuit.prepare (sampleRate * 2.0);
+        sides.prepare (sampleRate);
         for (auto& s : smoothed)
             s.reset (sampleRate * 2.0, 0.03);
         first = true;
@@ -289,9 +291,14 @@ public:
     void reset() override
     {
         oversampling.reset();
-        circuit.reset();
+        for (auto& circuit : circuits)
+            circuit.reset();
+        sides.reset();
         first = true;
     }
+
+    int latencySamples() const override { return juce::roundToInt (oversampling.getLatencyInSamples()); }
+    void setInLoop (bool inLoop) override { oversampling.setQuick (inLoop); }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -304,20 +311,9 @@ public:
         }
         first = false;
 
-        const auto n = block.getNumSamples();
-        const auto channels = juce::jmin ((size_t) numCh, block.getNumChannels());
-        auto* m = mono.getWritePointer (0);
-        for (size_t i = 0; i < n; ++i)
-        {
-            float s = 0.0f;
-            for (size_t ch = 0; ch < channels; ++ch)
-                s += block.getSample ((int) ch, (int) i);
-            m[i] = s / (float) channels; // mono pedal
-        }
-
-        juce::dsp::AudioBlock<float> monoBlock (mono.getArrayOfWritePointers(), 1, n);
-        auto up = oversampling.processSamplesUp (monoBlock);
-        auto* u = up.getChannelPointer (0);
+        block = block.getSubsetChannelBlock (0, juce::jmin ((size_t) numCh, block.getNumChannels()));
+        const auto working = (size_t) sides.begin (block, [this] { circuits[1] = circuits[0]; });
+        auto up = oversampling.processSamplesUp (block);
         ehx::MicroSynthCircuit::Controls c;
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
@@ -332,22 +328,24 @@ public:
             c.stop = smoothed[stopFreq].getNextValue();
             c.rate = smoothed[rate].getNextValue();
             c.gainTrim = smoothed[gainTrim].getNextValue();
-            circuit.setControls (c);
-            u[i] = (float) circuit.process (u[i]);
+            for (size_t ch = 0; ch < working; ++ch)
+            {
+                auto* x = up.getChannelPointer (ch);
+                circuits[ch].setControls (c);
+                x[i] = (float) circuits[ch].process (x[i]);
+            }
         }
-        oversampling.processSamplesDown (monoBlock);
-
-        for (size_t ch = 0; ch < channels; ++ch)
-            for (size_t i = 0; i < n; ++i)
-                block.setSample ((int) ch, (int) i, m[i]);
+        sides.share (up);
+        oversampling.processSamplesDown (block);
+        sides.end (block);
     }
 
 private:
     int numCh = 2;
     bool first = true;
-    ehx::MicroSynthCircuit circuit;
-    juce::dsp::Oversampling<float> oversampling { 1, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true };
-    juce::AudioBuffer<float> mono;
+    std::array<ehx::MicroSynthCircuit, 2> circuits; // left and right
+    SharedSides sides;
+    Oversampler oversampling { 2, 1 };
     std::array<juce::SmoothedValue<float>, 11> smoothed;
 };
 } // namespace pe

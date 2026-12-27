@@ -30,6 +30,7 @@
 
 #include "Pedal.h"
 #include "CircuitSolver.h"
+#include "SharedSides.h"
 
 namespace pe
 {
@@ -358,13 +359,14 @@ public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
         numCh = juce::jlimit (1, 2, numChannels);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) 2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        oversampling = std::make_unique<Oversampler> (
+            (size_t) 2, 2);
         oversampling->initProcessing ((size_t) maxBlockSize);
         osRate = sampleRate * 4.0;
         smoothing = 1.0 - std::exp (-(double) controlInterval / (0.03 * osRate));
         for (auto& ch : channels)
             ch.prepare (osRate, levelOhms (0.5f), dmm::audioTaper (0.6));
+        sides.prepare (sampleRate);
         first = true;
     }
 
@@ -374,10 +376,14 @@ public:
             oversampling->reset();
         for (auto& ch : channels)
             ch.reset();
+        sides.reset();
         lfoPhase = 0.0;
         lfoSmooth = 0.0;
         first = true;
     }
+
+    int latencySamples() const override { return latencyOf (oversampling); }
+    void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -390,6 +396,7 @@ public:
             pushControls();
             for (auto& ch : channels)
                 ch.reset();
+            sides.reset();
             counter = 0;
             first = false;
         }
@@ -397,16 +404,9 @@ public:
         const auto nCh = juce::jmin ((size_t) 2, block.getNumChannels());
         auto sub = block.getSubsetChannelBlock (0, nCh);
 
-        // the same signal on both sides: one channel does the work, the other copies it
-        bool same = nCh == 2;
-        for (size_t i = 0; same && i < sub.getNumSamples(); ++i)
-            same = juce::exactlyEqual (sub.getSample (0, (int) i), sub.getSample (1, (int) i));
-        if (! same && wasSame && nCh == 2)
-            channels[1] = channels[0]; // same sizes, so this copies without allocating
-        wasSame = same;
+        const auto modelled = sides.begin (sub, [this] { channels[1] = channels[0]; }); // (same sizes: nothing to allocate)
 
         auto up = oversampling->processSamplesUp (sub);
-        const auto modelled = (same || nCh == 1) ? 1 : 2;
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
             if (counter-- <= 0)
@@ -450,10 +450,10 @@ public:
                 // the blend pot crossfades the two; the real pedal's output is inverted, this isn't
                 x[i] = (float) -((1.0 - b) * dry + b * wet);
             }
-            if (modelled == 1 && nCh == 2)
-                up.getChannelPointer (1)[i] = up.getChannelPointer (0)[i];
         }
+        sides.share (up);
         oversampling->processSamplesDown (sub);
+        sides.end (sub);
     }
 
 private:
@@ -471,10 +471,11 @@ private:
     }
 
     int numCh = 2, counter = 0;
-    bool first = true, wasSame = false;
+    bool first = true;
     double osRate = 192000.0, smoothing = 0.1, lfoPhase = 0.0, lfoSmooth = 0.0, lfoCoeff = 0.001;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    std::unique_ptr<Oversampler> oversampling;
     std::array<dmm::Channel, 2> channels;
+    SharedSides sides;
     KnobValues current {};
     std::array<bool, kKnobsPerPedal> stepped {};
 };

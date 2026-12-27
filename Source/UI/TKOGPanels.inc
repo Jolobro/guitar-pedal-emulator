@@ -76,7 +76,7 @@ static PanelDesign tkogEQ201()
         print (g, "VOLUME", label, ink, { 122.0f, 212.0f, 80.0f, 12.0f });
 
         // EQ-201 / PREAMP in heavy green type
-        const auto title = juce::Font (juce::FontOptions ("Avenir Next Condensed", 33.0f, juce::Font::bold));
+        const auto title = panelFont ("Avenir Next Condensed", 33.0f, juce::Font::bold);
         print (g, "EQ-201", title, deepGreen, { 20.0f, 232.0f, 180.0f, 34.0f });
         print (g, "PREAMP", title, deepGreen, { 20.0f, 262.0f, 180.0f, 34.0f });
 
@@ -85,7 +85,7 @@ static PanelDesign tkogEQ201()
 
         // the tkog script
         juce::GlyphArrangement ga;
-        ga.addFittedText (juce::Font (juce::FontOptions ("Snell Roundhand", 26.0f, juce::Font::bold)), "tkog",
+        ga.addFittedText (panelFont ("Snell Roundhand", 26.0f, juce::Font::bold), "tkog",
                           14.0f, 384.0f, 70.0f, 34.0f, juce::Justification::centred, 1);
         juce::Path script;
         ga.createPath (script);

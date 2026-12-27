@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pedal.h"
+#include "SharedSides.h"
 #include "TubeFactorCircuit.h"
 #include "TubeFactorFit.h"
 
@@ -43,8 +44,8 @@ public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
         numCh = juce::jlimit (1, maxChannels, numChannels);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) numCh, oversamplingStages, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        oversampling = std::make_unique<Oversampler> (
+            (size_t) numCh, oversamplingStages);
         oversampling->initProcessing ((size_t) maxBlockSize);
 
         const auto osRate = sampleRate * (double) (1 << oversamplingStages);
@@ -54,6 +55,7 @@ public:
             c.setControls (0.5, 0.5, false);
             c.prepare (osRate);
         }
+        sides.prepare (sampleRate);
 
         for (auto* s : { &driveSmoothed, &voicingSmoothed })
             s->reset (osRate, 0.03);
@@ -68,8 +70,12 @@ public:
             oversampling->reset();
         for (auto& c : circuits)
             c.reset();
+        sides.reset();
         firstBlock = true;
     }
+
+    int latencySamples() const override { return latencyOf (oversampling); }
+    void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -105,6 +111,7 @@ public:
                 sub.getChannelPointer (ch)[i] *= g;
         }
 
+        const auto working = (size_t) sides.begin (sub, [this] { circuits[1] = circuits[0]; });
         auto up = oversampling->processSamplesUp (sub);
         const auto n = up.getNumSamples();
         for (size_t i = 0; i < n; ++i)
@@ -112,7 +119,7 @@ public:
             const auto d = (double) driveSmoothed.getNextValue();
             const auto v = (double) voicingSmoothed.getNextValue();
             const bool update = (i % 16) == 0;
-            for (size_t ch = 0; ch < channels; ++ch)
+            for (size_t ch = 0; ch < working; ++ch)
             {
                 auto& c = circuits[ch];
                 if (update)
@@ -121,7 +128,9 @@ public:
                 data[i] = (float) c.process ((double) data[i]);
             }
         }
+        sides.share (up);
         oversampling->processSamplesDown (sub);
+        sides.end (sub);
 
         for (size_t i = 0; i < sub.getNumSamples(); ++i)
         {
@@ -142,8 +151,9 @@ private:
 
     int numCh = 2;
     bool firstBlock = true;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    std::unique_ptr<Oversampler> oversampling;
     std::array<tf::Circuit, maxChannels> circuits;
+    SharedSides sides;
     juce::SmoothedValue<float> driveSmoothed, voicingSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inputSmoothed;

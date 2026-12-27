@@ -1,6 +1,10 @@
 #pragma once
 
 #include "Pedal.h"
+#include "SharedSides.h"
+
+#include <atomic>
+#include <cmath>
 
 namespace pe
 {
@@ -13,6 +17,9 @@ namespace pe
         void setControls (const KnobValues& k); // called at the control rate when knobs move
         double process (double volts);          // one oversampled sample
         static constexpr int controlInterval;   // oversampled samples between setControls calls
+    and, if it wants them:
+        void setTempo (double bpm);             // before every block
+        double light (int index) const;         // panel lights (0..numLights-1), read after every block
 */
 template <typename Model>
 class CircuitPedal : public Pedal
@@ -27,19 +34,24 @@ public:
         }
     }
 
-    /** Oversampling stages (each doubles the rate): 0 = none, 2 = 4x (the default). Takes effect at prepare(). */
+    /** Oversampling stages (each doubles the rate) at 44.1 or 48 kHz: 0 = none, 2 = 4x (the default).
+        Faster projects need fewer. Takes effect at prepare(). */
     void setOversamplingStages (int stages) noexcept { osStages = juce::jlimit (0, 3, stages); }
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
         numCh = juce::jlimit (1, 2, numChannels);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) numCh, (size_t) osStages, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        // The stages are meant for 44.1 or 48 kHz. An 88.2 or 96 kHz project is already one of them up:
+        // the circuit then runs at the same rate as ever instead of twice as fast for nothing.
+        const auto stages = juce::jmax (0, osStages - juce::jmax (0, juce::roundToInt (std::log2 (sampleRate / 48000.0))));
+        oversampling = std::make_unique<Oversampler> (
+            (size_t) numCh, (size_t) stages);
         oversampling->initProcessing ((size_t) maxBlockSize);
-        osRate = sampleRate * (double) (1 << osStages);
+        osRate = sampleRate * (double) (1 << stages);
         smoothing = 1.0 - std::exp (-(double) Model::controlInterval / (0.03 * osRate));
         for (auto& m : models)
             m.prepare (osRate);
+        sides.prepare (sampleRate);
         first = true;
     }
 
@@ -49,7 +61,26 @@ public:
             oversampling->reset();
         for (auto& m : models)
             m.reset();
+        sides.reset();
         first = true;
+    }
+
+    void setTempo (double bpm) override
+    {
+        if constexpr (requires (Model m) { m.setTempo (bpm); })
+            for (auto& m : models)
+                m.setTempo (bpm);
+        else
+            juce::ignoreUnused (bpm);
+    }
+
+    int latencySamples() const override { return latencyOf (oversampling); }
+    void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
+
+    static constexpr int numLights = 4;
+    float light (int index) const override
+    {
+        return juce::isPositiveAndBelow (index, numLights) ? lights[(size_t) index].load (std::memory_order_relaxed) : 0.0f;
     }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
@@ -64,6 +95,7 @@ public:
                 m.setControls (current);
                 m.reset();
             }
+            sides.reset();
             counter = 0;
             first = false;
         }
@@ -71,19 +103,7 @@ public:
         const auto channels = juce::jmin ((size_t) numCh, block.getNumChannels());
         auto sub = block.getSubsetChannelBlock (0, channels);
 
-        // A guitar track usually feeds the same signal to both sides: then one circuit
-        // does the work and the other side copies it (the circuits are kept in step).
-        bool same = channels == 2;
-        for (size_t i = 0; same && i < sub.getNumSamples(); ++i)
-            same = juce::exactlyEqual (sub.getSample (0, (int) i), sub.getSample (1, (int) i));
-        if (same && ! wasSame)
-            wasSame = true;
-        else if (! same && wasSame)
-        {
-            models[1] = models[0]; // same structure, so this copies without allocating
-            wasSame = false;
-        }
-        const auto modelled = same ? (size_t) 1 : channels;
+        const auto modelled = (size_t) sides.begin (sub, [this] { models[1] = models[0]; }); // (same structure: nothing to allocate)
 
         auto up = oversampling->processSamplesUp (sub);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
@@ -118,21 +138,26 @@ public:
                 x[i] = (float) models[ch].process ((double) x[i]);
             }
         }
-        if (same)
-            up.getSingleChannelBlock (1).copyFrom (up.getSingleChannelBlock (0));
+        sides.share (up);
         oversampling->processSamplesDown (sub);
+        sides.end (sub);
+        if constexpr (requires (const Model m) { m.light (0); })
+            for (int i = 0; i < numLights; ++i)
+                lights[(size_t) i].store ((float) models[0].light (i), std::memory_order_relaxed);
     }
 
-    /** For tests: the circuit model of one channel. */
+    /** For tests: the circuit model of one side (the right one only works while the sides differ). */
     const Model& model (size_t channel) const noexcept { return models[channel]; }
 
 private:
     int numCh = 2, counter = 0, osStages = 2;
-    bool first = true, wasSame = false;
+    bool first = true;
     double osRate = 192000.0, smoothing = 0.1;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
-    std::array<Model, 2> models;
+    std::unique_ptr<Oversampler> oversampling;
+    std::array<Model, 2> models; // left and right
+    SharedSides sides;
     KnobValues current {};
     std::array<bool, kKnobsPerPedal> stepped {};
+    std::array<std::atomic<float>, numLights> lights {};
 };
 } // namespace pe

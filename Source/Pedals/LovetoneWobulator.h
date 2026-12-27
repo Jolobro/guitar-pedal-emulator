@@ -12,7 +12,8 @@ namespace lt
     description of the original (Sound On Sound, 1998) built from the same opto parts as the
     other Lovetone models:
     - Tremulant: both sides pulse together; the left output is low-pass shelved and the
-      right high-pass shelved for a subtle stereo spread.
+      right high-pass shelved for a subtle stereo spread. (Corner and depth are guesses, chosen so
+      that a guitar, dark or bright, is about as loud on the right as on the left.)
     - Panner: the sides pulse in anti-phase.
     - Vibrato: anti-phase with the filtering, a swirling harmonic tremolo.
     - Dual: LFO 1 on the left, LFO 2 (which runs up to audio rates) on the right.
@@ -34,7 +35,7 @@ public:
         fs = sampleRate;
         ldrL.prepare (fs);
         ldrR.prepare (fs);
-        lpCoeff = onePole (1.0 / (2.0 * pi * 900.0), fs);
+        lpCoeff = onePole (1.0 / (2.0 * pi * 450.0), fs);
         reset();
     }
 
@@ -78,8 +79,8 @@ public:
         auto outL = x, outR = x;
         if (ctl.mode == Mode::tremulant || ctl.mode == Mode::vibrato)
         {
-            outL = 0.45 * x + 0.55 * lp;       // low-pass shelf
-            outR = x - 0.55 * lp;              // high-pass shelf
+            outL = 0.55 * x + 0.45 * lp;       // low-pass shelf
+            outR = x - 0.45 * lp;              // high-pass shelf
         }
         return { ctl.left ? outL * gl : x, ctl.right ? outR * gr : x };
     }

@@ -3,6 +3,7 @@
 #include "CircuitKit.h"
 #include "LovetoneParts.h"
 #include "Pedal.h"
+#include "SharedSides.h"
 
 namespace pe
 {
@@ -168,11 +169,12 @@ public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels) override
     {
         numCh = juce::jlimit (1, 2, numChannels);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) numCh, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+        oversampling = std::make_unique<Oversampler> (
+            (size_t) numCh, 1);
         oversampling->initProcessing ((size_t) maxBlockSize);
         for (auto& c : circuits)
             c.prepare (sampleRate * 2.0);
+        sides.prepare (sampleRate);
         for (auto* s : { &sensSm, &attackSm, &decaySm, &colorSm, &intensitySm, &blendSm })
             s->reset (sampleRate * 2.0, 0.03);
         first = true;
@@ -184,8 +186,12 @@ public:
             oversampling->reset();
         for (auto& c : circuits)
             c.reset();
+        sides.reset();
         first = true;
     }
+
+    int latencySamples() const override { return latencyOf (oversampling); }
+    void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -220,18 +226,21 @@ public:
 
         const auto channels = juce::jmin ((size_t) numCh, block.getNumChannels());
         auto sub = block.getSubsetChannelBlock (0, channels);
+        const auto working = (size_t) sides.begin (sub, [this] { circuits[1] = circuits[0]; });
         auto up = oversampling->processSamplesUp (sub);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
             fillPots (c, true);
-            for (size_t ch = 0; ch < channels; ++ch)
+            for (size_t ch = 0; ch < working; ++ch)
             {
                 circuits[ch].setControls (c);
                 auto* x = up.getChannelPointer (ch);
                 x[i] = (float) circuits[ch].process ((double) x[i]);
             }
         }
+        sides.share (up);
         oversampling->processSamplesDown (sub);
+        sides.end (sub);
     }
 
 private:
@@ -253,7 +262,8 @@ private:
 
     int numCh = 2;
     bool first = true;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    std::unique_ptr<Oversampler> oversampling;
+    SharedSides sides;
     std::array<lt::MeatballCircuit, 2> circuits;
     juce::SmoothedValue<float> sensSm, attackSm, decaySm, colorSm, intensitySm, blendSm;
 };

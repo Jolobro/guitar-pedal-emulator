@@ -8,9 +8,11 @@ const juce::Identifier presetNameProperty { "presetName" };
 
 juce::File PresetManager::getPresetDirectory()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("Application Support")
-        .getChildFile ("Pedal Emulator")
+    auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    folder = folder.getChildFile ("Application Support"); // (on Windows it's AppData\Roaming already)
+   #endif
+    return folder.getChildFile ("Pedal Emulator")
         .getChildFile ("Presets");
 }
 
@@ -48,9 +50,10 @@ bool PresetManager::loadPreset (const juce::String& name)
 {
     const auto file = fileFor (name);
     auto xml = juce::XmlDocument::parse (file);
-    if (xml == nullptr)
+    if (xml == nullptr || ! xml->hasTagName (processor.apvts.state.getType()))
         return false;
 
+    processor.rememberForUndo ("Load " + file.getFileNameWithoutExtension());
     processor.applyStateXml (*xml);
     setCurrentPresetName (file.getFileNameWithoutExtension());
     return true;

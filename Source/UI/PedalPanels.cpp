@@ -1,5 +1,19 @@
+#include "AutopilotFace.h"
+#include "PanelFonts.h"
 #include "PedalPanels.h"
+#include "Pedals/Line6AM4.h"
+#include "Pedals/Line6FM4.h"
+#include "Pedals/Line6MM4.h"
+#include "Pedals/Line6DL4.h"       // the DL4 panel prints what each knob does on the chosen model
+#include "Pedals/BossCE1.h"        // the CE-1 panel marks which side its stomp switches are on
+#include "Pedals/SIBEchodrive.h"   // the Echodrive panel prints its delay time
+#include "Pedals/DBARooms.h"       // the Rooms panel says what FREQ and DEPTH do in the chosen mode
+#include "Pedals/DOD250.h"          // the DOD 250 panel changes colour with its version
+#include "Pedals/MXRDistortion.h"   // the MXR panel changes with the mode
+#include "Pedals/DunlopWah.h"      // the Cry Baby panel names its circuits
+#include "Pedals/MXRPhaser.h"      // the MXR panel lights the controls of the chosen phaser
 #include "Pedals/DigiTechWhammy.h" // the Whammy panel lights the LED of the selected setting
+#include "Pedals/YamahaSPX90.h"     // the SPX90 panel prints its settings on the LCD
 
 #include <map>
 #include <tuple>
@@ -13,7 +27,7 @@ using Rect = juce::Rectangle<float>;
 
 juce::Font font (const juce::String& name, float height, bool bold = true)
 {
-    return juce::Font (juce::FontOptions (name, height, bold ? juce::Font::bold : juce::Font::plain));
+    return panelFont (name, height, bold ? juce::Font::bold : juce::Font::plain);
 }
 
 void print (juce::Graphics& g, const juce::String& text, const juce::Font& f, juce::Colour c, Rect r,
@@ -654,7 +668,7 @@ PanelDesign shoegazer()
         g.setColour (plum.withAlpha (0.7f));
         g.drawRoundedRectangle (image.reduced (2.0f).withHeight (60.0f), 8.0f, 1.0f);
 
-        const auto thin = juce::Font (juce::FontOptions ("Avenir Next", 17.0f, juce::Font::plain));
+        const auto thin = panelFont ("Avenir Next", 17.0f, juce::Font::plain);
         for (auto [text, x] : { std::pair { "volume", 56.0f }, std::pair { "texture", 132.0f },
                                 std::pair { "volume", 208.0f }, std::pair { "texture", 284.0f } })
             print (g, text, thin, plum, { x - 38, 48, 76, 20 });
@@ -672,7 +686,7 @@ PanelDesign shoegazer()
 PanelDesign ibanezDE7()
 {
     static const juce::Colour ink (0xff222326), badge (0xff3ea7de), badgeInk (0xff1d4f8f);
-    constexpr float drop = 74.0f; // everything under the control deck moved down for the added row
+    static constexpr float drop = 74.0f; // everything under the control deck moved down for the added row
     PanelDesign d;
     d.width = 236;
     d.height = 420;
@@ -985,7 +999,7 @@ PanelDesign fuzzFactory7()
 {
     static const juce::Colour orange (0xfff2741f), cream (0xfffbf3e6), ink (0xff181818), red (0xffd8231f);
     const Pt centre (165, 150);
-    constexpr float radius = 96.0f;
+    static constexpr float radius = 96.0f;
     auto around = [centre] (float degrees)
     {
         const auto a = juce::degreesToRadians (degrees);
@@ -1067,7 +1081,7 @@ PanelDesign fuzzFactory7()
 /** Boss compact plate: OUTPUT / INPUT legends with their arrows (signal flows right to left). */
 static void bossJackLegends (juce::Graphics& g, juce::Colour ink, float y)
 {
-    const auto helv = juce::Font (juce::FontOptions ("Helvetica Neue", "Bold", 13.0f));
+    const auto helv = panelFont ("Helvetica Neue", "Bold", 13.0f);
     const auto arrow = [&g, ink] (float x0, float x1, float yy)
     {
         juce::Path p;
@@ -1125,7 +1139,7 @@ static void bossPad (juce::Graphics& g, Rect pad, Pt logoAt, float logoScale)
     emboss (b);
 
     juce::GlyphArrangement ga;
-    ga.addFittedText (juce::Font (juce::FontOptions ("Arial Black", 50.0f, juce::Font::plain)).withHorizontalScale (1.1f),
+    ga.addFittedText (widened (panelFont ("Arial Black", 50.0f, juce::Font::plain), 1.1f),
                       "BOSS", 40.0f, -4.0f, 122.0f, 42.0f, juce::Justification::centred, 1);
     juce::Path word;
     ga.createPath (word);
@@ -1156,7 +1170,7 @@ static PanelDesign bossOD3()
     d.labelColour = ink;
     d.art = [] (juce::Graphics& g, Rect body)
     {
-        const auto helv = [] (float h) { return juce::Font (juce::FontOptions ("Helvetica Neue", "Bold", h)); };
+        const auto helv = [] (float h) { return panelFont ("Helvetica Neue", "Bold", h); };
         const auto dot = [&g] (Pt p) { g.setColour (ink); g.fillEllipse (p.x - 2.3f, p.y - 2.3f, 4.6f, 4.6f); };
 
         // the fixed top section is a touch lighter than the hinged plate
@@ -1184,8 +1198,8 @@ static PanelDesign bossOD3()
         bossJackLegends (g, ink, 160.0f);
 
         // model name
-        print (g, "OverDrive", juce::Font (juce::FontOptions ("Avenir Next", "Medium", 52.0f)), ink, { 10, 192, 200, 46 });
-        print (g, "OD-3", juce::Font (juce::FontOptions ("Avenir Next", "Medium", 27.0f)), ink, { 130, 230, 74, 24 },
+        print (g, "OverDrive", panelFont ("Avenir Next", "Medium", 52.0f), ink, { 10, 192, 200, 46 });
+        print (g, "OD-3", panelFont ("Avenir Next", "Medium", 27.0f), ink, { 130, 230, 74, 24 },
                juce::Justification::centredRight);
 
         bossPad (g, Rect (11, 257, 199, 124), Pt (30, 268), 1.0f);
@@ -1220,7 +1234,7 @@ static PanelDesign bossHM2W()
     d.labelColour = orange;
     d.art = [] (juce::Graphics& g, Rect body)
     {
-        const auto helv = [] (float h) { return juce::Font (juce::FontOptions ("Helvetica Neue", "Bold", h)); };
+        const auto helv = [] (float h) { return panelFont ("Helvetica Neue", "Bold", h); };
         const auto dot = [&g] (Pt p) { g.setColour (orange); g.fillEllipse (p.x - 1.9f, p.y - 1.9f, 3.8f, 3.8f); };
 
         // the fixed top section is a touch lighter than the hinged plate
@@ -1253,8 +1267,8 @@ static PanelDesign bossHM2W()
         g.fillRect (body.getX(), 125.0f, body.getWidth(), 1.0f);
 
         bossJackLegends (g, orange, 150.0f);
-        print (g, "Heavy Metal", juce::Font (juce::FontOptions ("Avenir Next", "Demi Bold", 31.0f)), orange, { 14, 191, 192, 32 });
-        print (g, "HM-2w", juce::Font (juce::FontOptions ("Avenir Next", "Demi Bold", 15.0f)), orange, { 120, 217, 70, 16 },
+        print (g, "Heavy Metal", panelFont ("Avenir Next", "Demi Bold", 31.0f), orange, { 14, 191, 192, 32 });
+        print (g, "HM-2w", panelFont ("Avenir Next", "Demi Bold", 15.0f), orange, { 120, 217, 70, 16 },
                juce::Justification::centredRight);
 
         bossPad (g, Rect (22, 239, 176, 135), Pt (40, 254), 0.85f);
@@ -1265,7 +1279,7 @@ static PanelDesign bossHM2W()
         g.fillRoundedRectangle (badge, 3.0f);
         g.setColour (juce::Colour (0xffb8b8b4));
         g.drawRoundedRectangle (badge.reduced (1.5f), 2.5f, 1.0f);
-        print (g, juce::String::fromUTF8 ("\xe6\x8a\x80"), juce::Font (juce::FontOptions ("Hiragino Mincho ProN", "W6", 24.0f)),
+        print (g, juce::String::fromUTF8 ("\xe6\x8a\x80"), panelFont ("Hiragino Mincho ProN", "W6", 24.0f),
                juce::Colours::white, { 55, 289, 28, 27 });
         print (g, "WAZA CRAFT", helv (11.5f), juce::Colours::white, { 84, 293, 82, 15 }, juce::Justification::centredLeft);
         g.setColour (juce::Colours::white);
@@ -1305,7 +1319,7 @@ static PanelDesign oxfordDrive()
             g.setColour (juce::Colours::white.withAlpha (0.018f + 0.02f * rng.nextFloat()));
             g.fillRect (body.getX() + rng.nextFloat() * body.getWidth(), body.getY() + rng.nextFloat() * body.getHeight(), 1.0f, 1.0f);
         }
-        const auto rounded = [] (float h) { return juce::Font (juce::FontOptions ("Arial Rounded MT Bold", h, juce::Font::plain)); };
+        const auto rounded = [] (float h) { return panelFont ("Arial Rounded MT Bold", h, juce::Font::plain); };
         const auto label = rounded (10.5f);
         // jack legends along the top edge (OUTPUT left, INPUT right, power between)
         print (g, "OUTPUT", rounded (7.5f), gold, { body.getX() + body.getWidth() * 0.25f - 30, 40, 60, 9 });
@@ -1443,7 +1457,7 @@ static PanelDesign memoryMan()
         {
             juce::Graphics::ScopedSaveState save (g);
             g.addTransform (juce::AffineTransform::rotation (std::atan2 (214.0f, 296.0f), 163.0f, 96.0f));
-            g.setFont (juce::Font (juce::FontOptions ("Helvetica Neue", 15.0f, juce::Font::bold | juce::Font::italic)));
+            g.setFont (panelFont ("Helvetica Neue", 15.0f, juce::Font::bold | juce::Font::italic));
             g.setColour (red);
             g.drawText ("Echo/Chorus/Vibrato", Rect (73, 87, 180, 18), juce::Justification::centred);
         }
@@ -1503,13 +1517,13 @@ PanelDesign muffuletta()
     d.knobStyle = PanelDesign::KnobStyle::jhs;
     d.knobDiameter = 64.0f;
     d.rotaryAsKnob = true;
-    d.rotaryFirstDeg = 90.0f; // 3 o'clock, then clockwise round to 9 o'clock
+    d.rotaryFirstDeg = 90.0f; // 3 o'clock, then clockwise round to 9 o'clock and one more (Hizumitas)
     d.rotaryStepDeg = 36.0f;
     d.printKnobLabels = false;
     d.printSwitchLabels = false;
     d.labelColour = ink;
 
-    // the six mode icons, in the rotary's order; s = size (about the icon's half-width)
+    // the mode icons, in the rotary's order; s = size (about the icon's half-width)
     static const auto icon = [] (juce::Graphics& g, int which, Pt c, float s, float stroke)
     {
         g.setColour (ink);
@@ -1571,6 +1585,30 @@ PanelDesign muffuletta()
                 }
                 return;
             }
+            case 6: // Hizumitas: an elk's head, after the Elk Sustainar it recreates
+            {
+                for (float side : { -1.0f, 1.0f })
+                {
+                    auto at = [&] (float x, float y) { return Pt (c.x + side * s * x, c.y + s * y); };
+                    p.startNewSubPath (at (0.2f, 0.1f)); // main beam, then three tines
+                    p.quadraticTo (at (1.15f, -0.1f), at (1.1f, -1.25f));
+                    p.startNewSubPath (at (0.55f, 0.0f));
+                    p.lineTo (at (0.4f, -0.75f));
+                    p.startNewSubPath (at (0.92f, -0.35f));
+                    p.lineTo (at (0.7f, -1.15f));
+                    p.startNewSubPath (at (0.8f, -0.15f));
+                    p.lineTo (at (1.5f, -0.5f));
+                }
+                g.strokePath (p, juce::PathStrokeType (stroke * 0.85f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                juce::Path head;
+                head.startNewSubPath (c.x - s * 0.45f, c.y + s * 0.15f);
+                head.lineTo (c.x + s * 0.45f, c.y + s * 0.15f);
+                head.lineTo (c.x + s * 0.2f, c.y + s * 1.15f);
+                head.lineTo (c.x - s * 0.2f, c.y + s * 1.15f);
+                head.closeSubPath();
+                g.fillPath (head);
+                return;
+            }
             default: return;
         }
     };
@@ -1592,7 +1630,7 @@ PanelDesign muffuletta()
 
         // mode icons round the selector, 36 degrees apart from 3 o'clock
         const Pt mode (172, 166);
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 7; ++i)
         {
             const auto a = juce::degreesToRadians (90.0f + 36.0f * (float) i);
             icon (g, i, mode + Pt (std::sin (a), -std::cos (a)) * 45.0f, 6.0f, 1.4f);
@@ -1609,7 +1647,7 @@ PanelDesign muffuletta()
             g.strokePath (s, wobbly);
         }
 
-        // the sandwich: domed top bun with crust marks, the six icons as the filling, wavy layers, bottom bun
+        // the sandwich: domed top bun with crust marks, the mode icons as the filling, wavy layers, bottom bun
         const auto line = juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
         juce::Path bun;
         bun.startNewSubPath (63, 302);
@@ -1622,9 +1660,9 @@ PanelDesign muffuletta()
             auto domeAt = [] (float xx) { return 285.5f + 0.0055f * (xx - 120.0f) * (xx - 120.0f); };
             g.drawLine (x, domeAt (x) + 9.0f, x + 5.0f, domeAt (x + 5.0f) + 3.0f, 1.3f);
         }
-        const int order[] { 3, 4, 1, 5, 0, 2 }; // as drawn in the photo: pi, star, ram, cannon, heart (JHS on the real one), triangle
-        for (int i = 0; i < 6; ++i)
-            icon (g, order[i], { 74.0f + 19.0f * (float) i, 309.0f }, 4.2f, 1.1f);
+        const int order[] { 3, 4, 1, 5, 0, 2, 6 }; // as drawn in the photo: pi, star, ram, cannon, heart (JHS on the real one), triangle; then the elk
+        for (int i = 0; i < 7; ++i)
+            icon (g, order[i], { 74.0f + 15.0f * (float) i, i == 6 ? 310.0f : 309.0f }, i == 6 ? 3.6f : 4.2f, 1.1f);
         for (float y : { 316.0f, 320.0f })
         {
             juce::Path wave;
@@ -1669,13 +1707,13 @@ static PanelDesign klonCentaur()
             g.setColour ((i % 3 == 0 ? juce::Colours::white : juce::Colours::black).withAlpha (0.03f + 0.03f * rng.nextFloat()));
             g.fillRect (body.getX() + rng.nextFloat() * body.getWidth(), body.getY() + rng.nextFloat() * body.getHeight(), 1.0f, 1.0f);
         }
-        const auto serif = juce::Font (juce::FontOptions ("Baskerville", 15.0f, juce::Font::plain)).withExtraKerningFactor (0.08f);
+        const auto serif = panelFont ("Baskerville", 15.0f, juce::Font::plain).withExtraKerningFactor (0.08f);
         print (g, "GAIN", serif, ink, { 25, 113, 80, 16 });
         print (g, "TREBLE", serif, ink, { 148, 113, 100, 16 });
         print (g, "OUTPUT", serif, ink, { 281, 113, 100, 16 });
-        print (g, "CENTAUR", juce::Font (juce::FontOptions ("Baskerville", 14.0f, juce::Font::plain)).withExtraKerningFactor (0.06f),
+        print (g, "CENTAUR", panelFont ("Baskerville", 14.0f, juce::Font::plain).withExtraKerningFactor (0.06f),
                ink, { 291, 240, 80, 16 }, juce::Justification::centredLeft);
-        print (g, "TM", juce::Font (juce::FontOptions ("Baskerville", 5.0f, juce::Font::plain)), ink, { 366, 248, 9, 6 });
+        print (g, "TM", panelFont ("Baskerville", 5.0f, juce::Font::plain), ink, { 366, 248, 9, 6 });
 
         // the centaur, in the photo's coordinates
         juce::Path c;
@@ -1812,50 +1850,160 @@ static PanelDesign countTo5()
 #include "EQDPanels.inc"
 #include "DigiTechPanels.inc"
 #include "ChaseBlissPanels.inc"
+#include "LostFoundPanel.inc"
 #include "FenderPanels.inc"
+#include "AutopilotPanel.inc"
 #include "TKOGPanels.inc"
 #include "SSBSPanels.inc"
+#include "FairfieldPanels.inc"
+#include "JHSPanels.inc"
+#include "MoogPanels.inc"
+#include "OverdrivePanels.inc"
+#include "ManticPanel.inc"
+#include "ReelPanels.inc"
+#include "EBSPanels.inc"
+#include "CarlMartinPanel.inc"
+#include "YamahaPanels.inc"
+#include "Line6Panels.inc"
+#include "Line6FoursPanels.inc"
+#include "SIBPanel.inc"
+#include "DunlopPanel.inc"
+#include "BossCE1Panel.inc"
+#include "BossPanels.inc"
+#include "MXRDistortionPanel.inc"
+#include "MXRPhaserPanel.inc"
+#include "MXRDynaCompPanel.inc"
+#include "DODPanels.inc"
+#include "UtilityPanels.inc"
+#include "EAEPanel.inc"
+#include "DBAPanel.inc"
+#include "DBAFuzzPanels.inc"
+#include "DBADigitalPanels.inc"
 
 const PanelDesign* findPanelDesign (const juce::String& pedalId)
 {
-    static const std::map<juce::String, PanelDesign> designs {
-        { "lovetonedoppelganger", doppelganger() },
-        { "lovetonemeatball", meatball() },
-        { "lovetoneringstinger", ringStinger() },
-        { "lovetoneflange", flange() },
-        { "lovetonewobulator", wobulator() },
-        { "lovetonebrownsource", brownSource() },
-        { "lovetonebigcheese", bigCheese() },
-        { "rogermayeraxisfuzz", axisFuzz() },
-        { "rogermayeroctavia", octavia() },
-        { "solasoundmk4hybrid", toneBender() },
-        { "marshallguvnor", guvnor() },
-        { "marshallbluesbreaker", bluesbreaker() },
-        { "bixonicexpandora", expandora() },
-        { "devievershoegazer", shoegazer() },
-        { "ibanezde7", ibanezDE7() },
-        { "zvexfuzzfactory", fuzzFactory() },
-        { "zvexfuzzfactory7", fuzzFactory7() },
-        { "bossod3", bossOD3() },
-        { "bosshm2", bossHM2W() },
-        { "tkogoxforddrive", oxfordDrive() },
-        { "ehxdeluxememoryman", memoryMan() },
-        { "ehxsmallstone", smallStone() },
-        { "ehxsmallclone", smallClone() },
-        { "ehxbadstone", badStone() },
-        { "ehxechoflanger", echoflanger() },
-        { "ehxdoublemuff", doubleMuff() },
-        { "mtlasmcountto5", countTo5() },
-        { "jhsmuffuletta", muffuletta() },
-        { "kloncentaur", klonCentaur() },
-        { "fendergodzilla", fenderGodzilla() },
-        { "tkogeq201", tkogEQ201() },
-        { "eqdrainbowmachine", rainbowMachine() },
-        { "digitechwhammy", digitechWhammy() },
-        { "chaseblissmood", chaseBlissMood() },
-        { "ehxmicrosynth", microSynth() },
-        { "ssbsmini", ssbsMini() },
+    // functions, called one at a time: a list of finished designs took 135 KB of stack, and Windows only has 1 MB
+    static constexpr std::pair<const char*, PanelDesign (*)()> makers[] {
+        { "noisegate", noiseGate },
+        { "lovetonedoppelganger", doppelganger },
+        { "lovetonemeatball", meatball },
+        { "lovetoneringstinger", ringStinger },
+        { "lovetoneflange", flange },
+        { "lovetonewobulator", wobulator },
+        { "lovetonebrownsource", brownSource },
+        { "lovetonebigcheese", bigCheese },
+        { "rogermayeraxisfuzz", axisFuzz },
+        { "rogermayeroctavia", octavia },
+        { "solasoundmk4hybrid", toneBender },
+        { "marshallguvnor", guvnor },
+        { "marshallbluesbreaker", bluesbreaker },
+        { "bixonicexpandora", expandora },
+        { "devievershoegazer", shoegazer },
+        { "ibanezde7", ibanezDE7 },
+        { "zvexfuzzfactory", fuzzFactory },
+        { "zvexfuzzfactory7", fuzzFactory7 },
+        { "bossod3", bossOD3 },
+        { "bosshm2", bossHM2W },
+        { "bossce1", bossCE1 },
+        { "tkogoxforddrive", oxfordDrive },
+        { "ehxdeluxememoryman", memoryMan },
+        { "ehxsmallstone", smallStone },
+        { "ehxsmallclone", smallClone },
+        { "ehxbadstone", badStone },
+        { "ehxechoflanger", echoflanger },
+        { "ehxdoublemuff", doubleMuff },
+        { "mtlasmcountto5", countTo5 },
+        { "jhsmuffuletta", muffuletta },
+        { "jhspackrat", packRat },
+        { "jhsbonsai", bonsai },
+        { "jhsclover", clover },
+        { "kloncentaur", klonCentaur },
+        { "crowtherhotcake", hotCake },
+        { "fulltoneocd", fulltoneOCD },
+        { "eaelongsword", eaeLongsword },
+        { "mxrdistortion", mxrDistortion },
+        { "mxrdynacomp", mxrDynaComp },
+        { "dod250", dodOverdrive250 },
+        { "dod440", dodEnvelopeFilter440 },
+        { "dodgonkulator", dodGonkulator },
+        { "fendergodzilla", fenderGodzilla },
+        { "fendershieldsblender", fenderShieldsBlender },
+        { "autopilot", autopilotPanel },
+        { "tkogeq201", tkogEQ201 },
+        { "eqdrainbowmachine", rainbowMachine },
+        { "digitechwhammy", digitechWhammy },
+        { "chaseblissmood", chaseBlissMood },
+        { "chaseblissbadmood", chaseBlissBadMood },
+        { "ehxmicrosynth", microSynth },
+        { "ssbsmini", ssbsMini },
+        { "fairfieldaccountant", fairfieldAccountant },
+        { "fairfieldbarbershop", fairfieldBarbershop },
+        { "fairfield20more", fairfield20More },
+        { "fairfieldrogerthat", fairfieldRogerThat },
+        { "fairfieldshallowwater", fairfieldShallowWater },
+        { "fairfieldmeetmaude", fairfieldMeetMaude },
+        { "fairfieldrandysrevenge", fairfieldRandysRevenge },
+        { "chaseblisslostfound", chaseBlissLostFound },
+        { "moogmf101s", moogMF101S },
+        { "moogmf102s", moogMF102S },
+        { "moogmf103s", moogMF103S },
+        { "moogmf104s", moogMF104S },
+        { "moogmf105s", moogMF105S },
+        { "moogmf107s", moogMF107S },
+        { "moogmf108s", moogMF108S },
+        { "moogmf109s", moogMF109S },
+        { "manticflexpro", manticFlexPro },
+        { "twindeck", twinDeckPanel },
+        { "drumrunner", drumRunnerPanel },
+        { "afterglow", afterglowPanel },
+        { "ebsvalvedrive", ebsValveDrive },
+        { "ebsmultidrive", ebsMultiDrive },
+        { "carlmartincomplimiter", carlMartinCompressor },
+        { "yamahaspx90er2", yamahaSPX90 },
+        { "line6dl4", line6DL4 },
+        { "line6mm4", line6MM4 },
+        { "line6fm4", line6FM4 },
+        { "line6dm4", line6DM4 },
+        { "line6am4", line6AM4 },
+        { "sibvaridrive", sibVaridrive },
+        { "sibechodrive", sibEchodrive },
+        { "dunlopcrybaby", dunlopWah },
+        { "bossbd2", bossBD2 },
+        { "bossds1", bossDS1 },
+        { "bossmt2", bossMT2 },
+        { "bossfz5", bossFZ5 },
+        { "bossdf2", bossDF2 },
+        { "bossmz2", bossMZ2 },
+        { "bossce2", bossCE2 },
+        { "bossdc2", bossDC2 },
+        { "bossvb2", bossVB2 },
+        { "bossbf3", bossBF3 },
+        { "bosstr2", bossTR2 },
+        { "bosspn2", bossPN2 },
+        { "bosssl2", bossSL2 },
+        { "bossdm2", bossDM2 },
+        { "bossdd8", bossDD8 },
+        { "bosste2", bossTE2 },
+        { "bossrv6", bossRV6 },
+        { "bossps2", bossPS2 },
+        { "bossmo2", bossMO2 },
+        { "bosstw1", bossTW1 },
+        { "bossaw3", bossAW3 },
+        { "bossac3", bossAC3 },
+        { "mxrphaser", mxrPhaser },
+        { "dbatsa2", totalSonicAnnihilation },
+        { "dbafuzzwar", fuzzWar },
+        { "dbaabsolutedestruction", absoluteDestruction },
+        { "dbaspacebender", spaceBender },
+        { "dbarooms", roomsPanel },
     };
+    static const auto designs = []
+    {
+        std::map<juce::String, PanelDesign> made;
+        for (const auto& [id, make] : makers)
+            made.emplace (id, make());
+        return made;
+    }();
     const auto it = designs.find (pedalId);
     return it != designs.end() ? &it->second : nullptr;
 }

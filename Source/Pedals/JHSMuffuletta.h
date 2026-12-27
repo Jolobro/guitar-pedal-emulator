@@ -9,6 +9,9 @@
 // Corgan's own 2009 photo of his pedal show it was the op-amp V4, which the Muffuletta
 // doesn't have.
 //
+// A seventh mode, not on the real Muffuletta, is the EarthQuaker Devices Hizumitas (Wata of
+// Boris's signature fuzz, after the 1970s Elk BM Sustainar, itself a Triangle Big Muff copy).
+//
 // Every mode is a separate circuit run at component level with the circuit solver.
 //
 // Transistor modes: General Guitar Gadgets (JD Sleep) replica schematics and parts lists, one
@@ -22,6 +25,13 @@
 //   Rams Head = GGG "Ram's Head" (1973); Triangle = GGG "Triangle"; Pi = GGG "Late 70's (3rd)";
 //   Russian = GGG "Black Russian" (2000s: the bulk of JHS's 1999-2009 range); Civil War = GGG
 //   "Civil War Russian".
+//
+// Hizumitas mode: the same topology; the vero-p2p schematic (Jan 2022, checked against a teardown)
+//   and the PCBWay/GuitarPCB one agree on every value: 2N3904s, 50k linear pots, a 3n3 tone
+//   high-pass cap and a hotter recovery stage (12k / 1k). Its supply reaches the circuit through a
+//   1N5817 and 100R, about 8.5 V. Departures: the 100p across the input is left out (no effect
+//   below 100 kHz here), and Volume keeps the Muffuletta's log taper so that changing mode
+//   doesn't jump in level (same range; the real linear pot reaches unity near 9 o'clock).
 //
 // Op-amp mode: GGG "Big Muff (OPAMP Version)" schematic, i.e. the 1978 EH-1322/3003 board:
 //   IC1a (4558) inverting, 56k in / 330k feedback; a 10k/47k, 4n7/10n Sallen-Key low-pass into
@@ -46,11 +56,12 @@ constexpr double vcc = 9.0;
 /** 2N5088-class high-gain NPN (the Russian KT3102s are close enough to share it). */
 inline cs::BjtModel n2n5088() { return { 5.9e-15, 500.0, 6.0, 1.0 }; }
 
-enum Mode { opAmp, ramsHead, triangle, pi, russian, civilWar, numModes };
+// Saved boards store the mode's position: add new modes at the end (see PedalProcessor::applyStateXml).
+enum Mode { opAmp, ramsHead, triangle, pi, russian, civilWar, hizumitas, numModes };
 
 inline const std::array<juce::String, numModes>& modeNames()
 {
-    static const std::array<juce::String, numModes> names { "Op-Amp", "Rams Head", "Triangle", "Pi", "Russian", "Civil War" };
+    static const std::array<juce::String, numModes> names { "Op-Amp", "Rams Head", "Triangle", "Pi", "Russian", "Civil War", "Hizumitas" };
     return names;
 }
 
@@ -59,6 +70,8 @@ struct Values
 {
     double r1, r2, r3, r4, r5, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17, r18, r19, r21, r22, r23, r24;
     double c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13;
+    double pots = 100e3, supply = vcc; // all three pots; the rail after any protection parts
+    bool use2n3904 = false, linearSustain = false;
 };
 
 constexpr double k = 1e3, u = 1e-6, n = 1e-9, p = 1e-12;
@@ -79,6 +92,10 @@ inline constexpr Values russianValues {
 inline constexpr Values civilWarValues {
     39*k, 100*k, 470*k, 390, 12*k, 1*k, 10*k, 100*k, 470*k, 12*k, 390, 10*k, 100*k, 470*k, 390, 12*k, 22*k, 20*k, 100*k, 470*k, 2.7*k, 10*k,
     100*n, 560*p, 100*n, 100*n, 560*p, 47*n, 100*n, 560*p, 47*n, 3.9*n, 10*n, 100*n, 100*n };
+inline constexpr Values hizumitasValues {
+    33*k, 82*k, 390*k, 100, 18*k, 820, 8.2*k, 82*k, 390*k, 12*k, 150, 8.2*k, 82*k, 390*k, 100, 18*k, 39*k, 39*k, 47*k, 390*k, 1*k, 12*k,
+    100*n, 560*p, 100*n, 100*n, 560*p, 47*n, 100*n, 560*p, 47*n, 3.3*n, 10*n, 100*n, 100*n,
+    50*k, 8.5, true, true };
 // clang-format on
 
 /** Pot ids of one built circuit. */
@@ -88,6 +105,7 @@ struct Pots
     double susOhms = 100e3, toneOhms = 100e3, volOhms = 100e3;
     double offset = 0.0; // pedal ground's voltage below the solver's ground
     int input = 0, probe = 0;
+    bool linearSustain = false;
 };
 
 class Model
@@ -105,6 +123,7 @@ public:
         buildTransistor (circuits[pi], pots[pi], piValues, fs);
         buildTransistor (circuits[russian], pots[russian], russianValues, fs);
         buildTransistor (circuits[civilWar], pots[civilWar], civilWarValues, fs);
+        buildTransistor (circuits[hizumitas], pots[hizumitas], hizumitasValues, fs);
     }
 
     void reset() { circuits[(size_t) active].reset(); }
@@ -118,7 +137,7 @@ public:
         const auto& pt = pots[(size_t) active];
         auto r = [] (double ohms) { return std::max (1.0, ohms); };
 
-        const auto s = active == opAmp ? cs::linearTaper (kv[sustain]) : cs::audioTaper (kv[sustain]);
+        const auto s = pt.linearSustain ? cs::linearTaper (kv[sustain]) : cs::audioTaper (kv[sustain]);
         c.setResistance (pt.susTop, r (pt.susOhms * (1.0 - s)));
         c.setResistance (pt.susBottom, r (pt.susOhms * s));
         const auto t = cs::linearTaper (kv[tone]); // right = treble: the wiper moves to the high-pass end
@@ -160,7 +179,10 @@ private:
     {
         c = {};
         const auto rail = c.node(), src = c.node(), in = c.node();
-        c.voltageSource (rail, Circuit::gnd, vcc);
+        c.voltageSource (rail, Circuit::gnd, x.supply);
+        const auto npn = x.use2n3904 ? cs::models::n2n3904() : n2n5088();
+        pt.susOhms = pt.toneOhms = pt.volOhms = x.pots;
+        pt.linearSustain = x.linearSustain;
         pt.input = c.voltageSource (src);
         c.resistor (src, in, 5e3); // guitar pickup's source resistance
 
@@ -173,12 +195,11 @@ private:
         c.capacitor (c1, b1, x.c2);
         c.resistor (rail, c1, x.r5);
         c.resistor (e1, Circuit::gnd, x.r4);
-        c.bjt (c1, b1, e1, false, n2n5088());
+        c.bjt (c1, b1, e1, false, npn);
 
         // Sustain: C3 into the top of the pot, R7 at its foot, wiper to Q2 through C4 + R8
         const auto susIn = c.node(), susWiper = c.node(), susFoot = c.node();
         c.capacitor (c1, susIn, x.c3);
-        pt.susOhms = 100e3;
         pt.susTop = c.resistor (susIn, susWiper, 50e3);
         pt.susBottom = c.resistor (susWiper, susFoot, 50e3);
         c.resistor (susFoot, Circuit::gnd, x.r7);
@@ -195,7 +216,7 @@ private:
             c.capacitor (d, col, cD);
             c.resistor (rail, col, rC);
             c.resistor (e, Circuit::gnd, rE);
-            c.bjt (col, b, e, false, n2n5088());
+            c.bjt (col, b, e, false, npn);
             coll = col;
             return b;
         };
@@ -210,7 +231,6 @@ private:
         c.resistor (hp, Circuit::gnd, x.r18);
         c.resistor (c3, lp, x.r19);
         c.capacitor (lp, Circuit::gnd, x.c11);
-        pt.toneOhms = 100e3;
         pt.toneA = c.resistor (hp, toneWiper, 50e3);
         pt.toneB = c.resistor (toneWiper, lp, 50e3);
 
@@ -221,12 +241,11 @@ private:
         c.resistor (b4, Circuit::gnd, x.r21);
         c.resistor (rail, c4, x.r24);
         c.resistor (e4, Circuit::gnd, x.r23);
-        c.bjt (c4, b4, e4, false, n2n5088());
+        c.bjt (c4, b4, e4, false, npn);
 
         // Volume, into the amp's 1M input
         const auto volIn = c.node(), out = c.node();
         c.capacitor (c4, volIn, x.c13);
-        pt.volOhms = 100e3;
         pt.volTop = c.resistor (volIn, out, 50e3);
         pt.volBottom = c.resistor (out, Circuit::gnd, 50e3);
         c.resistor (out, Circuit::gnd, 1e6);
@@ -283,6 +302,7 @@ private:
         // Sustain (10k linear) from IC1b's output down to the foot through R8
         const auto wiper = c.node(), susLow = c.node();
         pt.susOhms = 10e3;
+        pt.linearSustain = true;
         pt.susTop = c.resistor (o2, wiper, 5e3);
         pt.susBottom = c.resistor (wiper, susLow, 5e3);
         c.resistor (susLow, foot, 47.0);          // R8

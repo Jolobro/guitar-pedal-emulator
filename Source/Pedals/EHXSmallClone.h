@@ -2,6 +2,9 @@
 
 #include "EHXParts.h"
 #include "Pedal.h"
+#include "SharedSides.h"
+
+#include <array>
 
 namespace pe
 {
@@ -91,15 +94,19 @@ public:
 
     void prepare (double sampleRate, int, int numChannels) override
     {
-        numCh = juce::jmax (1, numChannels);
-        circuit.prepare (sampleRate);
+        numCh = juce::jlimit (1, 2, numChannels);
+        for (auto& c : circuits)
+            c.prepare (sampleRate);
+        sides.prepare (sampleRate);
         rateSm.reset (sampleRate, 0.05);
         first = true;
     }
 
     void reset() override
     {
-        circuit.reset();
+        for (auto& c : circuits)
+            c.reset();
+        sides.reset();
         first = true;
     }
 
@@ -110,23 +117,26 @@ public:
             rateSm.setCurrentAndTargetValue (knobs[rate]);
         first = false;
         const bool deep = knobs[depth] >= 0.5f;
-        const auto channels = juce::jmin ((size_t) numCh, block.getNumChannels());
+        block = block.getSubsetChannelBlock (0, juce::jmin ((size_t) numCh, block.getNumChannels()));
+        const auto working = sides.begin (block, [this] { circuits[1] = circuits[0]; });
         for (size_t i = 0; i < block.getNumSamples(); ++i)
         {
-            circuit.setControls (rateSm.getNextValue(), deep);
-            double in = 0.0;
-            for (size_t ch = 0; ch < channels; ++ch)
-                in += block.getSample ((int) ch, (int) i);
-            const auto out = (float) circuit.process (in / (double) channels);
-            for (size_t ch = 0; ch < channels; ++ch)
-                block.setSample ((int) ch, (int) i, out);
+            const auto r = rateSm.getNextValue();
+            for (int ch = 0; ch < working; ++ch)
+            {
+                circuits[(size_t) ch].setControls (r, deep);
+                block.setSample (ch, (int) i, (float) circuits[(size_t) ch].process (block.getSample (ch, (int) i)));
+            }
         }
+        sides.share (block);
+        sides.end (block);
     }
 
 private:
     int numCh = 2;
     bool first = true;
-    ehx::SmallCloneCircuit circuit;
+    std::array<ehx::SmallCloneCircuit, 2> circuits; // left and right
+    SharedSides sides;
     juce::SmoothedValue<float> rateSm;
 };
 } // namespace pe

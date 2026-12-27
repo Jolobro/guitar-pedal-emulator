@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Pedals/XXLDistortion.h"
+#include "Pedals/Autopilot.h"
 #include "Pedals/TubeFactor.h"
 #include "Pedals/LovetoneBigCheese.h"
 #include "Pedals/LovetoneFlange.h"
@@ -11,15 +12,55 @@
 #include "Pedals/DeviEverShoegazer.h"
 #include "Pedals/ZvexFuzzFactory.h"
 #include "Pedals/BossOD3.h"
+#include "Pedals/BossCE1.h"
+#include "Pedals/BossBuckets.h"
+#include "Pedals/BossDigital.h"
+#include "Pedals/BossDrives.h"
+#include "Pedals/BossMotion.h"
 #include "Pedals/BossHM2.h"
 #include "Pedals/IbanezDE7.h"
+#include "Pedals/JHSBonsai.h"
+#include "Pedals/JHSClover.h"
 #include "Pedals/JHSMuffuletta.h"
+#include "Pedals/JHSPackRat.h"
 #include "Pedals/EHXDoubleMuff.h"
 #include "Pedals/OxfordDrive.h"
 #include "Pedals/KlonCentaur.h"
+#include "Pedals/CrowtherHotCake.h"
+#include "Pedals/FulltoneOCD.h"
+#include "Pedals/EAELongsword.h"
+#include "Pedals/MXRDistortion.h"
+#include "Pedals/MXRDynaComp.h"
+#include "Pedals/DOD250.h"
+#include "Pedals/DOD440.h"
+#include "Pedals/DODGonkulator.h"
+#include "Pedals/EBSValveDrive.h"
+#include "Pedals/DunlopWah.h"
+#include "Pedals/SIBEchodrive.h"
+#include "Pedals/SIBVaridrive.h"
+#include "Pedals/EBSMultiDrive.h"
+#include "Pedals/CarlMartinCompressor.h"
+#include "Pedals/YamahaSPX90.h"
 #include "Pedals/FenderGodzilla.h"
+#include "Pedals/FenderShieldsBlender.h"
 #include "Pedals/TKOGEQ201.h"
 #include "Pedals/SmallsoundBigsoundMini.h"
+#include "Pedals/Fairfield20More.h"
+#include "Pedals/FairfieldAccountant.h"
+#include "Pedals/FairfieldBarbershop.h"
+#include "Pedals/FairfieldMeetMaude.h"
+#include "Pedals/FairfieldRandysRevenge.h"
+#include "Pedals/FairfieldRogerThat.h"
+#include "Pedals/FairfieldShallowWater.h"
+#include "Pedals/ManticFlexPro.h"
+#include "Pedals/MoogMF101S.h"
+#include "Pedals/MoogMF102S.h"
+#include "Pedals/MoogMF103S.h"
+#include "Pedals/MoogMF104S.h"
+#include "Pedals/MoogMF105S.h"
+#include "Pedals/MoogMF107S.h"
+#include "Pedals/MoogMF108S.h"
+#include "Pedals/MoogMF109S.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -31,10 +72,22 @@ namespace
 {
 int failures = 0;
 
+/** PEDALTESTS_CPU=report is for a computer that's shared or slower than the Mac the limits were set on (GitHub's
+    Windows one): there a check of speed says SLOW and doesn't count as a failure. */
+bool isSpeedCheck (const juce::String& what)
+{
+    for (auto* words : { "CPU", "real time", "realtime", " opens in " })
+        if (what.contains (words))
+            return true;
+    return false;
+}
+
 void check (bool condition, const juce::String& what)
 {
-    std::cout << (condition ? "  PASS  " : "  FAIL  ") << what << "\n";
-    if (! condition)
+    static const bool onlyReportSpeed = juce::SystemStats::getEnvironmentVariable ("PEDALTESTS_CPU", {}) == "report";
+    const bool slow = ! condition && onlyReportSpeed && isSpeedCheck (what);
+    std::cout << (condition ? "  PASS  " : slow ? "  SLOW  " : "  FAIL  ") << what << "\n";
+    if (! condition && ! slow)
         ++failures;
 }
 
@@ -430,17 +483,19 @@ static float highShareDb (const juce::String& id, const pe::KnobValues& k, float
     return juce::Decibels::gainToDecibels (rmsOf (hp, 0, 14400, 28800) / rmsOf (o, 0, 14400, 28800), -200.0f);
 }
 
-static void classicPedalTests()
+/** chunk of chunks: every chunks-th pedal only, so the pedals can be tested side by side. */
+static void classicPedalTests (int chunk = 0, int chunks = 1)
 {
     std::cout << "Roger Mayer, Sola Sound, Marshall, Bixonic\n";
     const juce::StringArray ids { "rogermayeraxisfuzz", "rogermayeroctavia", "solasoundmk4hybrid",
                                   "marshallguvnor", "marshallbluesbreaker", "bixonicexpandora", "devievershoegazer", "ibanezde7",
-                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive", "ehxdoublemuff", "kloncentaur", "bosshm2", "fendergodzilla", "ssbsmini" };
+                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive", "ehxdoublemuff", "kloncentaur", "bosshm2", "fendergodzilla", "fendershieldsblender", "ssbsmini", "jhspackrat", "jhsbonsai", "crowtherhotcake", "fulltoneocd", "eaelongsword", "ebsvalvedrive", "ebsmultidrive", "carlmartincomplimiter", "jhsclover", "sibvaridrive", "sibechodrive", "dunlopcrybaby", "bossce1", "mxrdistortion", "dod250", "dod440", "dodgonkulator" };
     const auto dryPluck = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 2.0, [] (int i) { return pluck (i); });
     const auto dryRms = rmsOf (dryPluck, 0, 0, dryPluck.getNumSamples());
 
-    for (auto& id : ids)
+    for (int n = chunk; n < ids.size(); n += chunks)
     {
+        const auto& id = ids[n];
         const auto& info = pe::getPedalTypes()[(size_t) pe::findPedalType (id)].info;
         auto k = defaultsFor (id);
         const auto out = runPedal (id, k, 2.0, [] (int i) { return pluck (i); });
@@ -477,6 +532,8 @@ static void classicPedalTests()
         const auto budget = 3000.0;
         check (ms < budget, info.name + ": CPU, 10 s stereo took " + juce::String (ms, 0) + " ms (" + juce::String (ms / 100.0, 1) + "% of one core)");
     }
+    if (chunk > 0)
+        return;
 
     {
         auto show = [] (const juce::String& name, const std::vector<std::pair<juce::String, double>>& op)
@@ -1216,6 +1273,30 @@ static void muffulettaTests()
         }
         check (ok, "Muffuletta: switching modes while playing stays finite");
     }
+    // boards saved when the rotary had six modes keep their mode; new ones round-trip
+    {
+        PedalProcessor p;
+        p.addPedal (pe::findPedalType (id));
+        auto* mode = p.apvts.getParameter ("s1_k4");
+        bool oldOk = true, newOk = true;
+        for (int m = 0; m < pe::muff::numModes; ++m)
+        {
+            mode->setValueNotifyingHost (pe::rotaryValue (m, pe::muff::numModes));
+            auto xml = p.createStateXml();
+            mode->setValueNotifyingHost (0.0f);
+            p.applyStateXml (*xml);
+            newOk &= mode->getCurrentValueAsText() == names[(size_t) m];
+            if (m < 6)
+            {
+                xml->getChildByName ("Chain")->getChildByName ("Pedal")->removeAttribute ("k4_positions");
+                xml->getChildByAttribute ("id", "s1_k4")->setAttribute ("value", pe::rotaryValue (m, 6));
+                p.applyStateXml (*xml);
+                oldOk &= mode->getCurrentValueAsText() == names[(size_t) m];
+            }
+        }
+        check (newOk, "Muffuletta: every mode survives save and load");
+        check (oldOk, "Muffuletta: boards saved with six modes load on the same mode");
+    }
 }
 
 static void doubleMuffTests()
@@ -1418,7 +1499,24 @@ static void od3Tests()
 
 #include "HM2Tests.inc"
 #include "GodzillaTests.inc"
+#include "ShieldsBlenderTests.inc"
+#include "UI/AutopilotFace.h"
+#include "AutopilotTests.inc"
 #include "SSBSMiniTests.inc"
+#include "FairfieldTests.inc"
+#include "OverdriveTests.inc"
+#include "LongswordTests.inc"
+#include "JHSTests.inc"
+#include "MXRDistortionTests.inc"
+#include "EBSTests.inc"
+#include "SIBTests.inc"
+#include "DunlopTests.inc"
+#include "CarlMartinTests.inc"
+#include "SPX90Tests.inc"
+#include "ManticTests.inc"
+#include "ReelTests.inc"
+#include "DL4Tests.inc"
+#include "Line6FoursTests.inc"
 #include "EQ201Tests.inc"
 
 static void klonTests()
@@ -1634,7 +1732,15 @@ static void memoryManTests()
 #include "RainbowMachineTests.inc"
 #include "WhammyTests.inc"
 #include "MoodTests.inc"
+#include "LostFoundTests.inc"
+#include "BadMoodTests.inc"
 #include "MicroSynthTests.inc"
+#include "MoogTests.inc"
+#include "CE1Tests.inc"
+#include "BossCompactTests.inc"
+#include "MXRPhaserTests.inc"
+#include "DODTests.inc"
+#include "DynaCompTests.inc"
 
 // Circuit::opAmp() inside negative feedback: the output must stay between its rails
 static void oxfordTests()
@@ -1808,8 +1914,166 @@ static void opAmpRailTests()
            "opAmp: asymmetric rails 1..8 V hold too (got " + juce::String (mn, 2) + " .. " + juce::String (mx, 2) + " V)");
 }
 
+#include "BoardTests.inc"
+#include "BoardUiTests.inc"
+#include "StereoTests.inc"
+#include "TSA2Tests.inc"
+#include "DBATests.inc"
+
+/** Every pedal at its real size, on a board by itself, and the whole window with the browser open. */
+static int allPictures (const juce::File& folder)
+{
+    int notWritten = folder.createDirectory() ? 0 : 1;
+    const auto save = [&] (const juce::Image& image, const juce::String& name)
+    {
+        const auto file = folder.getChildFile (name + ".png");
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        if (! stream.openedOk() || ! juce::PNGImageFormat().writeImageToStream (image, stream))
+            ++notWritten;
+    };
+    for (const auto& type : pe::getPedalTypes())
+    {
+        PedalProcessor processor;
+        processor.addPedal (pe::findPedalType (type.info.id));
+        PedalEditor editor (processor);
+        editor.setZoom (1.0);
+        auto& pedal = *editor.getBoard().getItems()[0];
+        save (pedal.createComponentSnapshot (pedal.getLocalBounds(), true, 1.0f), type.info.id);
+    }
+
+    PedalProcessor processor;
+    for (auto* id : { "testdrive", "lovetonemeatball", "bossod3", "line6dl4" })
+        if (const auto type = pe::findPedalType (id); type >= 0)
+            processor.addPedal (type);
+    PedalEditor editor (processor);
+    editor.setZoom (1.0);
+    editor.setSize (1500, 620);
+    editor.setBrowserOpen (true);
+    juce::SharedResourcePointer<pe::PedalPictures> pictures; // (they'd come in one by one)
+    for (const auto type : editor.getBrowser()->getListed())
+        pictures->draw (type);
+    save (editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f), "window");
+    return notWritten == 0 ? 0 : 5;
+}
+
+/** The per-pedal tests: those numbered part, part + parts, part + 2 * parts... */
+static void runPedalGroups (int part, int parts)
+{
+    const std::vector<void (*)()> groups { [] { boardTests (0); }, [] { boardTests (1); }, [] { boardTests (2); }, [] { boardTests (3); }, [] { boardTests (4); }, boardUiTests, lovetoneTests, [] { classicPedalTests (0, 4); }, [] { classicPedalTests (1, 4); },
+                                           [] { classicPedalTests (2, 4); }, [] { classicPedalTests (3, 4); }, fuzzFactoryTests, ehxModulationTests, memoryManTests, muffulettaTests, packRatTests, bonsaiTests, hotCakeTests, ocdTests, longswordTests, mxrDistortionTests, dod250Tests, dod440Tests, dodGonkulatorTests, dynaCompTests, valveDriveTests, multiDriveTests, varidriveTests, wahTests, mxrPhaserTests, [] { bossCompactTests (0, 4); }, [] { bossCompactTests (1, 4); }, [] { bossCompactTests (2, 4); }, [] { bossCompactTests (3, 4); }, [] { ce1Tests (0); }, [] { ce1Tests (1); }, [] { ce1Tests (2); }, [] { echodriveTests (0); }, [] { echodriveTests (1); }, [] { echodriveTests (2); }, [] { echodriveTests (3); }, carlMartinTests, doubleMuffTests, oxfordTests, klonTests, hm2Tests, godzillaTests, whammyTests, dropTuneTests, shieldsBlenderTests, autopilotTests, eq201Tests, ssbsMiniTests, moogTests, flexProTests, [] { reelTests(); }, opAmpRailTests, cloverTests, spx90Tests, [] { dl4Tests (0); }, [] { dl4Tests (1); }, [] { dl4Tests (2); }, [] { dl4Tests (3); }, [] { line6FoursTests (0); }, [] { line6FoursTests (1); }, [] { line6FoursTests (2); }, [] { line6FoursTests (3); },
+                                           [] { stereoTests (0, 8); }, [] { stereoTests (1, 8); }, [] { stereoTests (2, 8); }, [] { stereoTests (3, 8); }, [] { stereoTests (4, 8); }, [] { stereoTests (5, 8); }, [] { stereoTests (6, 8); }, [] { stereoTests (7, 8); },
+                                           [] { tsa2Tests (0); }, [] { tsa2Tests (1); }, [] { tsa2Tests (2); }, [] { tsa2Tests (3); }, [] { tsa2Tests (4); }, [] { tsa2Tests (5); }, [] { tsa2Tests (6); }, [] { tsa2Tests (7); },
+                                           [] { tsa2Tests (8); }, [] { tsa2Tests (9); }, [] { tsa2Tests (10); }, [] { tsa2Tests (11); },
+                                           [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); } };
+    for (int i = part; i < (int) groups.size(); i += parts)
+    {
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        groups[(size_t) i]();
+        std::cout << "  (group " << i << ": " << juce::String ((juce::Time::getMillisecondCounterHiRes() - start) / 1000.0, 1) << " s)\n";
+    }
+}
+
 int main (int argc, char** argv)
 {
+    // PedalTests --part=1/4 : one of several independent parts of the full run, to run side by side
+    // (0/4 .. 3/4 together cover everything; part 0 has the plugin-wide tests)
+    int part = 0, parts = 1;
+    pe::keepUiSettingsIn (juce::File::createTempFile (".settings")); // never the user's own zoom and favourites
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--part="))
+    {
+        const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        parts = juce::jmax (1, text.fromFirstOccurrenceOf ("/", false, false).getIntValue());
+        part = juce::jlimit (0, parts - 1, text.getIntValue());
+        if (part > 0)
+        {
+            juce::ScopedJuceInitialiser_GUI juce; // the button tests need its timers
+            runPedalGroups (part, parts);
+            std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+            return failures == 0 ? 0 : 1;
+        }
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--wah")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        wahTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 4 && juce::String (argv[1]) == "--tsa2-render")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        return tsa2tests::render (argc, argv);
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--dba")) // --dba, or --dba=3 for one part (0 to 6)
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto which = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        for (int i = 0; i < 7; ++i)
+            if (which.isEmpty() || which.getIntValue() == i)
+                dbaTests (i);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--tsa2")) // --tsa2, or --tsa2=3 for one part
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        for (int which = 0; which < tsa2TestParts; ++which)
+            if (text.isEmpty() || text.getIntValue() == which)
+                tsa2Tests (which);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--stereo")) // --stereo, or --stereo=0/8 for one part of eight
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        const int chunks = juce::jmax (1, text.fromFirstOccurrenceOf ("/", false, false).getIntValue());
+        stereoTests (juce::jlimit (0, chunks - 1, text.getIntValue()), chunks);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--boss")) // --boss, or --boss=0/8 for one part of eight
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        const int chunks = juce::jmax (1, text.fromFirstOccurrenceOf ("/", false, false).getIntValue());
+        bossCompactTests (juce::jlimit (0, chunks - 1, text.getIntValue()), chunks);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 3 && juce::String (argv[1]) == "--autopilot-picture") // remakes Source/Art/autopilot_picture.png
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        pe::PedalPictures pictures;
+        juce::File out (argv[2]);
+        out.deleteFile();
+        juce::FileOutputStream os (out);
+        return juce::PNGImageFormat().writeImageToStream (pictures.drawFromPanel (pe::findPedalType ("autopilot")), os) ? 0 : 5;
+    }
+    if (argc >= 3 && juce::String (argv[1]) == "--pictures") // a picture of every pedal and of the window, into a folder
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        return allPictures (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])));
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--boardui")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        boardUiTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--board")) // --board, or --board=2 for one part
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        for (int which = 0; which < boardTestParts; ++which)
+            if (text.isEmpty() || text.getIntValue() == which)
+                boardTests (which);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 2 && juce::String (argv[1]) == "--solver")
     {
         opAmpRailTests();
@@ -1824,7 +2088,9 @@ int main (int argc, char** argv)
     }
     if (argc >= 2 && juce::String (argv[1]) == "--whammy")
     {
+        juce::ScopedJuceInitialiser_GUI juce;
         whammyTests();
+        dropTuneTests();
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
@@ -1840,9 +2106,23 @@ int main (int argc, char** argv)
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
+    if (argc >= 2 && juce::String (argv[1]) == "--lostfound")
+    {
+        lostFoundTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 2 && juce::String (argv[1]) == "--mood")
     {
         moodTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 4 && juce::String (argv[1]) == "--badmood-render")
+        return badMoodRender (argv[2], argv[3]);
+    if (argc >= 2 && juce::String (argv[1]) == "--badmood")
+    {
+        badMoodTests();
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
@@ -1984,7 +2264,101 @@ int main (int argc, char** argv)
     }
     if (argc >= 2 && juce::String (argv[1]) == "--muff")
     {
+        juce::ScopedJuceInitialiser_GUI juce;
         muffulettaTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && (juce::String (argv[1]) == "--packrat" || juce::String (argv[1]) == "--bonsai"))
+    {
+        juce::String (argv[1]) == "--packrat" ? packRatTests() : bonsaiTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && (juce::String (argv[1]) == "--hotcake" || juce::String (argv[1]) == "--ocd"))
+    {
+        juce::String (argv[1]) == "--hotcake" ? hotCakeTests() : ocdTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--mxrphaser")
+    {
+        mxrPhaserTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--ce1")
+    {
+        for (int i = 0; i < 3; ++i) // --ce1 N runs one of its three parts
+            if (argc < 3 || juce::String (argv[2]).getIntValue() == i)
+                ce1Tests (i);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--dod")
+    {
+        dod250Tests();
+        dod440Tests();
+        dodGonkulatorTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--dynacomp")
+    {
+        dynaCompTests();
+        std::cout << (failures == 0 ? "ALL PASSED\n" : juce::String (failures) + " FAILED\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--mxrdist")
+    {
+        mxrDistortionTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--clover")
+    {
+        cloverTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--multidrive")
+    {
+        multiDriveTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && (juce::String (argv[1]) == "--varidrive" || juce::String (argv[1]) == "--echodrive"))
+    {
+        // --echodrive N runs one of its four parts
+        if (juce::String (argv[1]) == "--varidrive")
+            varidriveTests();
+        else
+            for (int i = 0; i < 4; ++i)
+                if (argc < 3 || juce::String (argv[2]).getIntValue() == i)
+                    echodriveTests (i);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--valvedrive")
+    {
+        valveDriveTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--spx90")
+    {
+        spx90Tests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 3 && juce::String (argv[1]) == "--spx90-dump")
+    {
+        spx90Dump (juce::File (argv[2]));
+        return 0;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--carlmartin")
+    {
+        carlMartinTests();
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
@@ -2006,9 +2380,78 @@ int main (int argc, char** argv)
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
+    if (argc >= 2 && juce::String (argv[1]) == "--fairfield")
+    {
+        fairfieldTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--flexpro")
+    {
+        flexProTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--fours")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        // --fours N runs one of its four parts (MM4, FM4, DM4, AM4)
+        for (int i = 0; i < 4; ++i)
+            if (argc < 3 || juce::String (argv[2]).getIntValue() == i)
+                line6FoursTests (i);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--dl4")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        // --dl4 N runs one of its four parts
+        for (int i = 0; i < 4; ++i)
+            if (argc < 3 || juce::String (argv[2]).getIntValue() == i)
+                dl4Tests (i);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--reel")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        reelTests (argc >= 3 ? argv[2] : "");
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--moog")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        moogTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 2 && juce::String (argv[1]) == "--mini")
     {
         ssbsMiniTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--autopilot-curves")
+    {
+        autopilotCurveLevels();
+        return 0;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--autopilot")
+    {
+        autopilotTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--longsword")
+    {
+        longswordTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--shields")
+    {
+        shieldsBlenderTests();
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }
@@ -2057,10 +2500,67 @@ int main (int argc, char** argv)
         PedalProcessor proc;
         proc.setPlayConfigDetails (2, 2, 48000.0, 512);
         proc.prepareToPlay (48000.0, 512);
+        // (a "--zoom=150" argument then zooms, in the window size that gives)
+        int zoomPercent = 100, swapFor = -1;
+        bool showBrowser = false, fit = false;
+        juce::String searchFor;
+        juce::Point<int> snapshotSize { 1200, 560 };
         for (int i = 3; i < argc; ++i)
-            proc.addPedal (pe::findPedalType (argv[i]));
+        {
+            const juce::String arg (argv[i]);
+            if (arg.startsWith ("--zoom="))
+                zoomPercent = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+            else if (arg.startsWith ("--set=")) // --set=s1_k2:0.5 : a parameter, 0..1
+                proc.apvts.getParameter (arg.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf (":", false, false))
+                    ->setValueNotifyingHost (arg.fromLastOccurrenceOf (":", false, false).getFloatValue());
+            else if (arg.startsWith ("--size=")) // --size=1200x560
+                snapshotSize = { arg.fromFirstOccurrenceOf ("=", false, false).getIntValue(), arg.fromLastOccurrenceOf ("x", false, false).getIntValue() };
+            else if (arg == "--browser" || arg.startsWith ("--search=")) // the browser open (and something typed in it)
+            {
+                showBrowser = true;
+                searchFor = arg.fromFirstOccurrenceOf ("=", false, false);
+            }
+            else if (arg == "--fit")
+                fit = true;
+            else if (arg.startsWith ("--swap=")) // choosing a replacement for the pedal at this place
+                swapFor = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+            else if (arg.startsWith ("--splitter=")) // --splitter=1 : the Splitter there, the Mixer at the end
+                proc.addSplitter (arg.fromFirstOccurrenceOf ("=", false, false).getIntValue());
+            else if (arg.startsWith ("--onB=")) // --onB=2 : the third pedal on path B
+                proc.setPath (proc.getChain()[(size_t) arg.fromFirstOccurrenceOf ("=", false, false).getIntValue()], 1);
+            else if (arg.startsWith ("--move=")) // --move=4,2 : something from one place to another
+                proc.movePedal (arg.fromFirstOccurrenceOf ("=", false, false).getIntValue(), arg.fromLastOccurrenceOf (",", false, false).getIntValue());
+            else if (arg == "--hatch") // The Autopilot in the first slot, hatch open
+                pe::setAutopilotHatchOpen (proc, proc.getChain()[0], true);
+            else
+                proc.addPedal (pe::findPedalType (arg));
+        }
+        renderRms (proc); // so the panel lights have something to show
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        ed->setSize (1200, 560);
+        dynamic_cast<PedalEditor&> (*ed).setZoom (1.0);
+        ed->setSize (snapshotSize.x, snapshotSize.y);
+        auto& editor = dynamic_cast<PedalEditor&> (*ed);
+        editor.setZoom (zoomPercent / 100.0);
+        editor.setFitBoard (fit);
+        if (showBrowser)
+        {
+            editor.setBrowserOpen (true);
+            editor.getBrowser()->setSearch (searchFor);
+        }
+        if (swapFor >= 0)
+            editor.startSwap (swapFor);
+        if (editor.isBrowserOpen())
+        {
+            juce::SharedResourcePointer<pe::PedalPictures> pictures; // (they'd come in one by one)
+            for (const auto type : editor.getBrowser()->getListed())
+                pictures->draw (type);
+        }
+        for (int i = 0; i < 15; ++i) // lets meters and lamps catch up with the sound
+        {
+            renderRms (proc);
+            juce::Timer::callPendingTimersSynchronously();
+            juce::Thread::sleep (17);
+        }
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         juce::File out (argv[2]);
         out.deleteFile();
@@ -2104,12 +2604,64 @@ int main (int argc, char** argv)
     const auto dryRms = renderRms (p);
     check (std::abs (dryRms - 0.25f / std::sqrt (2.0f)) < 0.01f, "unity gain with no pedals (rms " + juce::String (dryRms) + ")");
 
+    std::cout << "Host parameter order\n";
+    {
+        // The Audio Unit's list: by version hint, then by the id's hash. Logic takes the folder order from it.
+        PedalProcessor q;
+        q.addPedal (drive);
+        std::vector<juce::AudioProcessorParameterWithID*> list;
+        for (auto* param : q.getParameters())
+            list.push_back (dynamic_cast<juce::AudioProcessorParameterWithID*> (param));
+        std::sort (list.begin(), list.end(), [] (auto* a, auto* b)
+        {
+            return std::make_pair (a->getVersionHint(), (juce::uint32) a->paramID.hashCode())
+                 < std::make_pair (b->getVersionHint(), (juce::uint32) b->paramID.hashCode());
+        });
+
+        juce::StringArray folders;
+        for (auto* param : list)
+            for (auto* group : q.getParameterTree().getGroupsForParameter (param))
+                folders.addIfNotAlreadyThere (group->getName());
+        check (folders.joinIntoString (",") == "Slot 1,Slot 2,Slot 3,Slot 4,Slot 5,Slot 6,Slot 7,Slot 8,Splitter & Mixer", "slot folders: " + folders.joinIntoString (","));
+        // newer parameters go after every older one: Logic finds saved automation by position
+        bool behind = list.size() == 336;
+        for (size_t i = 0; i < list.size(); ++i)
+            behind = behind && (i >= 330) == (list[i]->getVersionHint() == 5);
+        check (behind, "the 330 parameters from before the Splitter keep their places, its 6 come last");
+
+        bool sorted = true;
+        for (int slot = 0; slot < pe::kMaxSlots; ++slot)
+        {
+            auto previous = q.apvts.getParameter (PedalProcessor::bypassParamId (slot))->getName (100);
+            sorted = sorted && previous.startsWith (juce::String (slot + 1) + " ");
+            for (int k = 0; k < pe::kKnobsPerPedal; ++k)
+            {
+                const auto name = q.apvts.getParameter (PedalProcessor::knobParamId (slot, k))->getName (100);
+                sorted = sorted && previous.compareIgnoreCase (name) < 0;
+                previous = name;
+            }
+        }
+        check (sorted, "names sort in knob order, Bypass first");
+
+        // saved boards keep "s1_bypass" for slot 1, as before the two ids were swapped
+        setParam (q, PedalProcessor::bypassParamId (0), 1.0f);
+        const auto xml = q.createStateXml();
+        auto* saved1 = xml->getChildByAttribute ("id", "s1_bypass");
+        auto* saved4 = xml->getChildByAttribute ("id", "s4_bypass");
+        check (saved1 != nullptr && saved1->getDoubleAttribute ("value") > 0.5
+                   && saved4 != nullptr && saved4->getDoubleAttribute ("value") < 0.5, "slot 1's bypass is saved as s1_bypass");
+        PedalProcessor r;
+        r.applyStateXml (*xml);
+        check (r.apvts.getParameter (PedalProcessor::bypassParamId (0))->getValue() > 0.5f
+                   && r.apvts.getParameter (PedalProcessor::bypassParamId (3))->getValue() < 0.5f, "slot 1's bypass is restored to slot 1");
+    }
+
     std::cout << "Add / names\n";
     check (p.addPedal (boost), "add Clean Boost");
     check (p.addPedal (drive), "add Test Drive");
     check (chainString (p) == "cleanboost@0,testdrive@1", "chain order: " + chainString (p));
-    check (p.apvts.getParameter ("s1_k1")->getName (100) == "1 Clean Boost: Boost", "automation name: " + p.apvts.getParameter ("s1_k1")->getName (100));
-    check (p.apvts.getParameter ("s2_k3")->getName (100) == "2 Test Drive: Level", "automation name: " + p.apvts.getParameter ("s2_k3")->getName (100));
+    check (p.apvts.getParameter ("s1_k1")->getName (100) == "1 Clean Boost: 01 Boost", "automation name: " + p.apvts.getParameter ("s1_k1")->getName (100));
+    check (p.apvts.getParameter ("s2_k3")->getName (100) == "2 Test Drive: 03 Level", "automation name: " + p.apvts.getParameter ("s2_k3")->getName (100));
     check (p.apvts.getParameter ("s1_k1")->getCurrentValueAsText() == "5.0 dB", "knob text: " + p.apvts.getParameter ("s1_k1")->getCurrentValueAsText());
     check (renderRms (p) > 0.0f, "audio passes through two pedals");
 
@@ -2123,15 +2675,15 @@ int main (int argc, char** argv)
     p.removePedalAt (0); // leave only the boost
     setParam (p, "s1_k1", 1.0f); // +20 dB
     const auto boosted = renderRms (p);
-    setParam (p, "s1_bypass", 1.0f);
+    setParam (p, PedalProcessor::bypassParamId (0), 1.0f);
     renderRms (p); // let the crossfade finish
     const auto bypassed = renderRms (p);
     check (std::abs (juce::Decibels::gainToDecibels (boosted / dryRms) - 20.0f) < 0.5f, "boost adds 20 dB (" + juce::String (juce::Decibels::gainToDecibels (boosted / dryRms), 2) + ")");
     check (std::abs (bypassed - dryRms) < 0.001f, "bypass returns the dry level");
-    setParam (p, "s1_bypass", 0.0f);
+    setParam (p, PedalProcessor::bypassParamId (0), 0.0f);
 
     std::cout << "Pre-gain / master\n";
-    setParam (p, "s1_bypass", 1.0f);
+    setParam (p, PedalProcessor::bypassParamId (0), 1.0f);
     setParam (p, PedalProcessor::preGainId, 6.0f);
     setParam (p, PedalProcessor::masterId, -12.0f);
     renderRms (p);
@@ -2150,6 +2702,68 @@ int main (int argc, char** argv)
     check (std::abs (restored.apvts.getParameter ("s2_k2")->getValue() - 0.123f) < 1e-4f, "knob restored");
     check (restored.apvts.getParameter (PedalProcessor::masterId)->getCurrentValueAsText() == "-12.0 dB", "master restored");
 
+    {
+        // a project saved when pedals had 12 knob parameters: no s*_k13 .. k20 in it
+        juce::String text (juce::CharPointer_UTF8 (static_cast<const char*> (state.getData()) + 8), state.getSize() - 8);
+        auto old = juce::parseXML (text);
+        int removed = 0;
+        if (old != nullptr)
+            for (auto* e = old->getFirstChildElement(); e != nullptr;)
+            {
+                auto* next = e->getNextElement();
+                const auto id = e->getStringAttribute ("id");
+                if (id.contains ("_k") && id.fromLastOccurrenceOf ("_k", false, false).getIntValue() > pe::kVersion2KnobsPerPedal)
+                {
+                    old->removeChildElement (e, true);
+                    ++removed;
+                }
+                e = next;
+            }
+        juce::MemoryBlock oldState;
+        if (old != nullptr)
+            juce::AudioProcessor::copyXmlToBinary (*old, oldState);
+        PedalProcessor fromOld;
+        fromOld.setStateInformation (oldState.getData(), (int) oldState.getSize());
+        check (removed == pe::kMaxSlots * (pe::kKnobsPerPedal - pe::kVersion2KnobsPerPedal) && chainString (fromOld) == chainString (p)
+                   && std::abs (fromOld.apvts.getParameter ("s2_k2")->getValue() - 0.123f) < 1e-4f,
+               "a 12-knob project from before the board grew still loads (" + juce::String (removed) + " newer parameters missing)");
+    }
+
+    std::cout << "Zoom\n";
+    {
+        PedalEditor ed (p);
+        ed.setZoom (1.0);
+        ed.setSize (900, 500);
+        auto find = [&ed] (auto&& self, juce::Component& c) -> pe::PedalComponent*
+        {
+            if (auto* found = dynamic_cast<pe::PedalComponent*> (&c))
+                return found;
+            for (auto* child : c.getChildren())
+                if (auto* found = self (self, *child))
+                    return found;
+            return nullptr;
+        };
+        auto* pedal = find (find, ed);
+        check (pedal != nullptr, "the editor shows the pedals");
+        if (pedal != nullptr)
+        {
+            auto onScreen = [&] { return ed.getLocalArea (pedal, pedal->getLocalBounds()).getWidth(); };
+            const int normal = onScreen();
+            bool scales = true, fits = true;
+            for (double z : { 1.1, 1.25, 1.5, 1.75, 2.0 })
+            {
+                ed.setZoom (z);
+                scales = scales && std::abs (onScreen() - normal * z) <= 2.0;
+                // whatever the window's size, the whole pedal is on the board (scrolling reaches it)
+                fits = fits && pedal->getY() >= 0 && pedal->getBottom() <= pedal->getParentHeight();
+            }
+            check (scales, "every zoom step enlarges the pedals by that much");
+            check (fits, "no zoom step cuts a pedal off");
+            ed.setZoom (1.0);
+            check (ed.getWidth() == 900 && ed.getHeight() == 500 && onScreen() == normal, "back at 100% the window is as it was");
+        }
+    }
+
     std::cout << "Board full / reset\n";
     while (p.addPedal (boost)) {}
     check ((int) p.getChain().size() == pe::kMaxSlots, "board holds " + juce::String (pe::kMaxSlots) + " pedals");
@@ -2161,10 +2775,10 @@ int main (int argc, char** argv)
     {
         const int xxl = pe::findPedalType ("tech21xxl");
         check (xxl >= 0 && p.addPedal (xxl), "add XXL");
-        check (p.apvts.getParameter ("s1_k4")->getName (100) == "1 XXL: Drive", "automation name: " + p.apvts.getParameter ("s1_k4")->getName (100));
+        check (p.apvts.getParameter ("s1_k4")->getName (100) == "1 XXL: 04 Drive", "automation name: " + p.apvts.getParameter ("s1_k4")->getName (100));
         check (p.apvts.getParameter ("s1_k2")->getCurrentValueAsText() == "5.0", "tone text: " + p.apvts.getParameter ("s1_k2")->getCurrentValueAsText());
         check (p.apvts.getParameter ("s1_k1")->getCurrentValueAsText() == "0.0 dB", "level at noon is 0 dB: " + p.apvts.getParameter ("s1_k1")->getCurrentValueAsText());
-        check (p.apvts.getParameter ("s1_k5")->getName (100) == "1 XXL: Input", "automation name: " + p.apvts.getParameter ("s1_k5")->getName (100));
+        check (p.apvts.getParameter ("s1_k5")->getName (100) == "1 XXL: 05 Input", "automation name: " + p.apvts.getParameter ("s1_k5")->getName (100));
         check (p.apvts.getParameter ("s1_k5")->getCurrentValueAsText() == "0.0 dB", "input at noon is 0 dB: " + p.apvts.getParameter ("s1_k5")->getCurrentValueAsText());
         p.apvts.getParameter ("s1_k5")->setValueNotifyingHost (0.0f);
         const auto trimmedDown = renderRms (p, 0.002f);
@@ -2218,7 +2832,7 @@ int main (int argc, char** argv)
     {
         const int tf = pe::findPedalType ("hktubefactor");
         check (tf >= 0 && p.addPedal (tf), "add Tube Factor");
-        check (p.apvts.getParameter ("s1_k1")->getName (100) == "1 Tube Factor: Drive", "automation name: " + p.apvts.getParameter ("s1_k1")->getName (100));
+        check (p.apvts.getParameter ("s1_k1")->getName (100) == "1 Tube Factor: 01 Drive", "automation name: " + p.apvts.getParameter ("s1_k1")->getName (100));
         check (p.apvts.getParameter ("s1_k4")->getCurrentValueAsText() == "Off", "Factor starts off: " + p.apvts.getParameter ("s1_k4")->getCurrentValueAsText());
         const auto level = renderRms (p);
         check (level > dryRms * 0.05f && level < dryRms * 4.0f, "Tube Factor output level sane (" + juce::String (juce::Decibels::gainToDecibels (level / dryRms), 1) + " dB re dry)");
@@ -2251,7 +2865,7 @@ int main (int argc, char** argv)
         renderRms (p);
         const auto post = renderRms (p);
         p.apvts.getParameter ("s1_k6")->setValueNotifyingHost (1.0f);
-        check (p.apvts.getParameter ("s1_k6")->getName (100) == "1 Tube Factor: Voice", "automation name: " + p.apvts.getParameter ("s1_k6")->getName (100));
+        check (p.apvts.getParameter ("s1_k6")->getName (100) == "1 Tube Factor: 06 Voice", "automation name: " + p.apvts.getParameter ("s1_k6")->getName (100));
         check (p.apvts.getParameter ("s1_k6")->getCurrentValueAsText() == "Pre", "Voice text at 1: " + p.apvts.getParameter ("s1_k6")->getCurrentValueAsText());
         renderRms (p);
         const auto pre = renderRms (p);
@@ -2282,27 +2896,14 @@ int main (int argc, char** argv)
         p.resetBoard();
     }
 
-    lovetoneTests();
-    classicPedalTests();
-    fuzzFactoryTests();
-    ehxModulationTests();
-    memoryManTests();
-    muffulettaTests();
-    doubleMuffTests();
-    oxfordTests();
-    klonTests();
-    hm2Tests();
-    godzillaTests();
-    eq201Tests();
-    ssbsMiniTests();
-    opAmpRailTests();
+    runPedalGroups (part, parts);
 
     {
         std::cout << "12 controls per pedal\n";
         PedalProcessor q;
         check (q.apvts.getParameter ("s8_k12") != nullptr, "slot 8 has a 12th knob parameter");
         q.addPedal (pe::findPedalType ("lovetonedoppelganger"));
-        check (q.apvts.getParameter ("s1_k12")->getName (100) == "1 Doppelganger: Dual LFO", "automation name: " + q.apvts.getParameter ("s1_k12")->getName (100));
+        check (q.apvts.getParameter ("s1_k12")->getName (100) == "1 Doppelganger: 12 Dual LFO", "automation name: " + q.apvts.getParameter ("s1_k12")->getName (100));
         q.addPedal (pe::findPedalType ("lovetonemeatball"));
         check (q.apvts.getParameter ("s2_k10")->getCurrentValueAsText() == "3", "rotary text: " + q.apvts.getParameter ("s2_k10")->getCurrentValueAsText());
     }
@@ -2319,7 +2920,7 @@ int main (int argc, char** argv)
     mono.processBlock (buf, midi);
     check (std::abs (buf.getSample (1, 100) - buf.getSample (0, 100)) < 1e-9f && buf.getSample (0, 100) > 0.4f, "mono signal copied to both outputs");
     {
-        // a ping-pong delay on a mono track: the board goes stereo at the delay
+        // a ping-pong delay on a mono track
         PedalProcessor pp;
         pp.setPlayConfigDetails (1, 2, 48000.0, 512);
         pp.prepareToPlay (48000.0, 512);
