@@ -141,11 +141,41 @@ static void ehxModulationTests()
         k[0] = 0.0f; // slowest, so the click sees one delay
         const auto d = echoMs (id, k, 2.0, 20.0);
         check (d > 4.0 && d < 9.0, "Small Clone: delay ~6 ms (" + juce::String (d, 2) + " ms)");
-        k[0] = 0.5f;
+        // (still at the slowest: any faster, Deep runs through several notches in one of the 50 ms this measures over)
         const auto shallow = sweepSpreadDb (id, k, 2000.0);
         k[1] = 1.0f;
         const auto deep = sweepSpreadDb (id, k, 2000.0);
         check (shallow > 6.0f && deep > 6.0f, "Small Clone: chorus moves the comb (Shallow " + juce::String (shallow, 1) + ", Deep " + juce::String (deep, 1) + " dB spread at 2 kHz)");
+
+        // the LFO, against the MN3007 schematic: its speed, how far the delay goes, and how much that bends the pitch
+        using SC = pe::ehx::SmallCloneCircuit;
+        check (std::abs (SC::rateHz (0.0) - 0.42) < 0.03 && std::abs (SC::rateHz (1.0) - 9.4) < 0.3, "Small Clone: Rate spans 0.42..9.4 Hz (" + juce::String (SC::rateHz (0.0), 2) + ".." + juce::String (SC::rateHz (1.0), 1) + ")");
+        for (bool up : { false, true })
+        {
+            SC c;
+            c.prepare (48000.0);
+            c.setControls (0.25, up);
+            c.reset();
+            double lo = 1.0, hi = 0.0, bend = 0.0, last = 0.0;
+            int first = 0, latest = 0, rounds = 0;
+            const auto middle = up ? 0.0098 : 0.0080;
+            for (int i = 0; i < 48000 * 6; ++i)
+            {
+                c.process (0.0);
+                const auto now = c.delayNow();
+                if (i > 48000)
+                {
+                    lo = std::min (lo, now); hi = std::max (hi, now);
+                    bend = std::max (bend, 1200.0 * std::log2 (1.0 + std::abs (now - last) * 48000.0));
+                    if (last < middle && now >= middle) { if (first == 0) first = i; else ++rounds; latest = i; }
+                }
+                last = now;
+            }
+            const auto hz = rounds / ((latest - first) / 48000.0);
+            check (std::abs (hz / SC::rateHz (0.25) - 1.0) < 0.03, "Small Clone " + juce::String (up ? "Deep" : "Shallow") + ": the LFO runs at the speed the knob shows (" + juce::String (hz, 2) + " Hz)");
+            check (up ? lo > 0.0075 && lo < 0.0082 && hi > 0.0115 && hi < 0.0125 && bend < 40.0 : lo > 0.0073 && hi < 0.0088 && hi - lo > 0.0007 && bend < 10.0,
+                   "Small Clone " + juce::String (up ? "Deep" : "Shallow") + ": " + juce::String (lo * 1000.0, 1) + ".." + juce::String (hi * 1000.0, 1) + " ms, " + juce::String (bend, 0) + " cents at most");
+        }
     }
 
     // ---- Echoflanger
