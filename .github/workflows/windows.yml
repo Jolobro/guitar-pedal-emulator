@@ -31,7 +31,7 @@ jobs:
       - name: Build
         id: build
         run: |
-          cmake -B build -A x64
+          cmake -B build -A x64 -T ClangCL # a little faster than Microsoft's compiler, and builds in half the time
           cmake --build build --config Release --parallel
 
       # The limits on CPU use were set on a Mac, so here they're only reported (SLOW)
@@ -68,42 +68,3 @@ jobs:
           path: |
             pictures
             build/Testing/Temporary/LastTest.log
-
-      - uses: actions/upload-artifact@v7 # temporary, for the comparison below
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        with:
-          name: tests-msvc
-          path: build/PedalTests_artefacts/Release/PedalTests.exe
-
-  # Temporary: is Clang's code faster than Microsoft's?
-  clang:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - run: |
-          cmake -B build -A x64 -T ClangCL
-          cmake --build build --config Release --parallel
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tests-clang
-          path: build/PedalTests_artefacts/Release/PedalTests.exe
-      - env:
-          PEDALTESTS_CPU: report
-        run: ctest --test-dir build -C Release -j 4 --output-on-failure
-
-  speed: # both on the same machine, one test at a time
-    needs: [build, clang]
-    if: ${{ !cancelled() }}
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/download-artifact@v7
-      - env:
-          PEDALTESTS_CPU: report
-        run: |
-          for round in 1 2; do for c in msvc clang; do for t in muff whammy spx90 classic fuzzfactory longsword; do
-            tests-$c/PedalTests.exe --$t | grep -E 'CPU|processor:' | sed "s/^/@$round $c $t /" || true
-          done; done; done
