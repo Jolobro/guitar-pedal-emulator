@@ -494,7 +494,7 @@ static void dropTuneTests()
         };
         const double off = cost (knobs (1.0f, 1, false)), on = cost (dropped (knobs (1.0f, 1), 7)), most = cost (dropped (knobs (1.0f, 1, false), 7));
         std::cout << "    processor: Drop Tune off " << juce::String (off, 1) << "%, on " << juce::String (on, 1) << "%, on with Chords " << juce::String (most, 1) << "%\n";
-        check (most < 15.0, "Drop Tune stays light");
+        check (most < 15.0, "Drop Tune stays light (CPU " + juce::String (most, 1) + "% with Chords)");
     }
 
     {
