@@ -50,6 +50,40 @@ static double echoMs (const juce::AudioBuffer<float>& b, int ch, double after, d
 }
 static float click (int i) { return i < 48 ? 0.5f * (float) std::sin (juce::MathConstants<double>::pi * i / 48.0) : 0.0f; }
 
+/** The loudest thing above 5 kHz (dB) once `from` seconds have gone by. With a 25 Hz tone going in, even its octaves and
+    fast pitch sweeps stay far below that, so whatever is left is a click. */
+static double clickDb (const juce::AudioBuffer<float>& b, double from)
+{
+    double worst = 0.0;
+    const auto w = std::tan (juce::MathConstants<double>::pi * 5000.0 / 48000.0), a = w / (1.0 + w);
+    for (int c = 0; c < b.getNumChannels(); ++c)
+    {
+        double state[4] {};
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            double x = b.getSample (c, i);
+            for (auto& s : state) { const auto v = (x - s) * a, y = v + s; s = y + v; x -= y; }
+            if (i >= (int) (from * 48000)) worst = juce::jmax (worst, std::abs (x));
+        }
+    }
+    return juce::Decibels::gainToDecibels (worst, -200.0);
+}
+/** A pedal with a 25 Hz tone going in while something moves its controls. */
+static double clicksWhile (const juce::String& id, K k, double seconds, const std::function<void (double, K&)>& move)
+{
+    auto pedal = pe::getPedalTypes()[(size_t) pe::findPedalType (id)].create();
+    pedal->prepare (48000.0, 512, 2);
+    juce::AudioBuffer<float> b (2, (int) (seconds * 48000));
+    for (int i = 0; i < b.getNumSamples(); ++i) for (int c = 0; c < 2; ++c) b.setSample (c, i, sine (i, 25.0, 0.25 * juce::jmin (1.0, i / 2400.0)));
+    for (int s = 0; s < b.getNumSamples(); s += 128)
+    {
+        move (s / 48000.0, k);
+        juce::dsp::AudioBlock<float> blk (b);
+        pedal->process (blk.getSubBlock ((size_t) s, (size_t) juce::jmin (128, b.getNumSamples() - s)), k);
+    }
+    return clickDb (b, 0.4);
+}
+
 static void drives()
 {
     std::cout << "Boss BD-2, DS-1, MT-2, FZ-5\n";
@@ -332,9 +366,33 @@ static void digital (int part)
             check (dbRms (run (0.5, false, 0.0f), 0, 0.0, 0.5) < -100.0f, "DD-8: holding two seconds erases it");
         }
     }
+    if (part == 0)
+    {
+        // Clicks. (TAPE once made one every 1.3 s all by itself: its wow was a wrapped phase times 0.9.)
+        const juce::StringArray modes { "Standard", "Analog", "Tape", "Warm", "Reverse", "+RV", "Shim", "Mod", "Warp", "GLT", "Loop" };
+        auto with = [] (int mode) { auto k = defaultsFor ("bossdd8"); k[0] = 0.833f; k[1] = 0.5f; k[2] = 0.5f; k[3] = pe::rotaryValue (mode, 11); return k; };
+        auto between = [] (double t, double from, double to) { return t >= from && t < to ? 1.0f : 0.0f; };
+        for (int m = 0; m < 11; ++m)
+        {
+            const auto alone = clicksWhile ("bossdd8", with (m), 3.0, [] (double, K&) {});
+            auto next = -200.0;
+            for (int to : { (m + 1) % 11, (m + 10) % 11 })
+                next = juce::jmax (next, clicksWhile ("bossdd8", with (m), 2.0, [=] (double t, K& k) { k[3] = pe::rotaryValue (t < 1.0 ? m : to, 11); k[6] = m == 10 ? between (t, 0.4, 0.45) + between (t, 0.7, 0.75) : 0.0f; }));
+            check (alone < -66.0 && next < -66.0, "DD-8 " + modes[m] + ": no clicks (" + juce::String (alone, 0) + " dB left alone, " + juce::String (next, 0) + " dB switching to its neighbours)");
+        }
+        const auto outputs = clicksWhile ("bossdd8", with (0), 3.0, [] (double t, K& k) { k[5] = t < 1.0 ? 0.0f : t < 1.7 ? 0.5f : t < 2.3 ? 1.0f : 0.0f; });
+        check (outputs < -66.0, "DD-8: Output switches without a click (" + juce::String (outputs, 0) + " dB)");
+        const auto glt = clicksWhile ("bossdd8", with (9), 2.5, [&] (double t, K& k) { k[6] = between (t, 0.8, 1.2) + between (t, 1.25, 2.0); k[2] = t < 1.5 ? 0.5f : 0.7f; });
+        check (glt < -66.0, "DD-8: GLT held, let go, held again and its Time turned, without a click (" + juce::String (glt, 0) + " dB)");
+        // record 0.5 s, overdub in and out over the seam, then two presses to stop
+        const auto loops = clicksWhile ("bossdd8", with (10), 4.5, [&] (double t, K& k) { k[6] = between (t, 0.3, 0.35) + between (t, 0.81, 0.86) + between (t, 1.93, 1.98) + between (t, 3.0, 3.05) + between (t, 4.1, 4.15) + between (t, 4.2, 4.25); });
+        check (loops < -60.0, "DD-8: LOOP plays, overdubs and stops without a click (" + juce::String (loops, 0) + " dB)");
+    }
     if (part == 1)
     {
         std::cout << "Boss RV-6, TE-2\n";
+        const auto drift = clicksWhile ("bosste2", defaultsFor ("bosste2"), 10.0, [] (double, K&) {});
+        check (drift < -66.0, "TE-2: its echoes drift without clicks (" + juce::String (drift, 0) + " dB over ten seconds)");
         for (int m = 0; m < 8; ++m)
         {
             auto tail = [m] (float time)

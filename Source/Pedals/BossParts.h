@@ -215,6 +215,12 @@ public:
     double linear (double samples) const noexcept { return buffer.linear ((double) w - std::clamp (samples, 2.0, (double) buffer.size - 4.0)); }
     double at (int samples) const noexcept { return buffer.at (w - samples); }
     juce::int64 now() const noexcept { return w; }
+    /** Fades out the last few samples, for when what comes next doesn't follow on from them. */
+    void fadeEnd (int samples) noexcept
+    {
+        for (int i = 0; i < samples; ++i)
+            buffer.write (w - 1 - i, buffer.at (w - 1 - i) * (0.5 - 0.5 * std::cos (pi * i / samples)));
+    }
 
 private:
     lostfound::Buffer buffer;

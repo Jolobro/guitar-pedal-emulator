@@ -27,6 +27,11 @@ namespace boss
 /** E.LEVEL on Boss's digital pedals: as loud as the dry sound at 3 o'clock. */
 inline double effectLevel (double v) noexcept { return std::pow (std::max (0.0, v) / 0.833, 1.6); }
 
+/** Keeps an LFO's phase in 0..1. (One phase can't serve two speeds: sin (2 pi * 0.9 * phase) jumps where it wraps.) */
+inline void wrap (double& phase) noexcept { phase -= std::floor (phase); }
+/** A fade without corners, 0..1. */
+inline double smooth (double x) noexcept { x = std::clamp (x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
+
 struct HoldGate { double g = 0.0; double tick (bool on, double up, double down) noexcept { return g = std::clamp (g + (on ? up : -down), 0.0, 1.0); } };
 
 //==============================================================================
@@ -54,7 +59,9 @@ public:
         for (auto& f : filters) f.reset();
         for (auto& f : tops) f.reset();
         touch.e = 0.0;
-        phase = 0.0;
+        for (size_t i = 0; i < drift.size(); ++i)
+            drift[i] = 0.13 * (double) i;
+        sway = 0.0;
         seconds = target;
         freeze.g = 0.0;
         back = 0.0;
@@ -75,8 +82,10 @@ public:
         static constexpr double at[] = { 0.09, 0.17, 0.27, 0.39, 0.52, 0.67, 0.83, 1.0 };
         static constexpr double how[] = { 0.55, 0.72, 0.9, 1.0, 0.95, 0.85, 0.7, 0.6 };
         seconds += 6.0e-5 * (target - seconds);
-        phase += 0.23 / fs;
-        phase -= std::floor (phase);
+        // every echo drifts at a speed of its own, and so does the filter
+        for (size_t i = 0; i < drift.size(); ++i)
+            wrap (drift[i] += 0.23 * (1.0 + 0.21 * (double) i) / fs);
+        wrap (sway += 0.23 * 1.7 / fs);
         const auto x = 0.5 * (in[0] + in[1]);
         const auto frozen = freeze.tick (held, gateStep, gateStep);
         const auto e = touch.push (x);
@@ -84,12 +93,12 @@ public:
         double s[2] {};
         for (int i = 0; i < 8; ++i)
         {
-            const auto wander = 0.0016 * fs * (1.0 + std::sin (twoPi * (phase * (1.0 + 0.21 * i) + 0.13 * i)));
+            const auto wander = 0.0016 * fs * (1.0 + std::sin (twoPi * drift[(size_t) i]));
             s[i & 1] += how[i] * ((i & 2) != 0 ? -1.0 : 1.0) * line.read (at[i] * seconds * fs + wander + 4.0);
         }
         back = 0.42 * (s[0] + s[1]);
         // each new note pushes the filter open, and it drifts by itself
-        const auto open = std::clamp (0.25 + 1.6 * e / (e + 0.12) * 0.55 + 0.18 * std::sin (twoPi * phase * 1.7), 0.0, 1.0);
+        const auto open = std::clamp (0.25 + 1.6 * e / (e + 0.12) * 0.55 + 0.18 * std::sin (twoPi * sway), 0.0, 1.0);
         double w[2];
         for (int c = 0; c < 2; ++c)
         {
@@ -106,7 +115,8 @@ public:
     double light (int) const noexcept { return freeze.g; }
 
 private:
-    double fs = 48000.0, amount = 0.5, bright = 0.5, loop = 0.4, seconds = 0.5, target = 0.5, phase = 0.0, back = 0.0, gateStep = 0.001;
+    double fs = 48000.0, amount = 0.5, bright = 0.5, loop = 0.4, seconds = 0.5, target = 0.5, sway = 0.0, back = 0.0, gateStep = 0.001;
+    std::array<double, 8> drift {};
     bool held = false;
     Line line;
     Tank tank;
@@ -123,7 +133,9 @@ private:
 };
 
 //==============================================================================
-/** One pedal, one loop: press to record, play, overdub; twice within a second to stop; hold two seconds to erase. */
+/** One pedal, one loop: press to record, play, overdub; twice within a second to stop; hold two seconds to erase.
+    Nothing starts or stops at once: playing, stopping and overdubbing fade over a few milliseconds, and the end of a
+    loop runs on into its beginning (it goes on recording for a moment after the press). */
 class Looper
 {
 public:
@@ -132,11 +144,19 @@ public:
     {
         fs = sampleRate;
         limit = (juce::int64) (40.0 * fs);
-        for (auto& b : tape) b.allocate (lostfound::nextPow2 (40.0 * fs + 16.0));
+        overlap = (juce::int64) (0.01 * fs);
+        for (auto& b : tape) b.allocate (lostfound::nextPow2 (40.0 * fs + (double) overlap + 16.0));
         reset();
     }
     /** (The tape itself is overwritten by the next recording, so there is nothing to clear.) */
-    void reset() noexcept { state = empty; length = pos = 0; since = heldFor = 1 << 28; down = false; }
+    void reset() noexcept
+    {
+        state = empty;
+        length = pos = seam = runOn = 0;
+        since = heldFor = 1 << 28;
+        down = wrapped = false;
+        level = dub = 0.0;
+    }
     void pedal (bool isDown) noexcept
     {
         if (isDown && ! down)
@@ -144,10 +164,10 @@ public:
             const bool twice = since < (juce::int64) fs;
             since = 0;
             heldFor = 0;
-            if (state == empty) { state = recording; length = pos = 0; }
+            if (state == empty) { state = recording; length = pos = runOn = 0; level = dub = 0.0; }
             else if (state == recording) { finish(); }
-            else if (twice) { state = stopped; pos = 0; since = 1 << 28; }
-            else if (state == stopped) { state = playing; pos = 0; }
+            else if (twice) { state = stopped; since = 1 << 28; }
+            else if (state == stopped) { state = playing; start(); }
             else state = state == playing ? dubbing : playing;
         }
         down = isDown;
@@ -161,34 +181,61 @@ public:
         if (state == recording)
         {
             for (int c = 0; c < 2; ++c)
-                tape[(size_t) c].write (pos, in[c] * edge (pos, 0));
+                tape[(size_t) c].write (pos, in[c]);
             if (++pos >= limit)
                 finish();
+            return;
         }
-        else if (state == playing || state == dubbing)
+        if (runOn > 0)
         {
-            // the seam gets a few milliseconds of fade on both sides
-            const auto seam = std::min (edge (pos, 0), edge (length - pos, 0));
             for (int c = 0; c < 2; ++c)
+                tape[(size_t) c].write (length + seam - runOn, in[c]);
+            --runOn;
+        }
+        const auto step = 1.0 / (0.005 * fs);
+        const bool sounding = state == playing || state == dubbing;
+        level = std::clamp (level + (sounding ? step : -step), 0.0, 1.0);
+        dub = std::clamp (dub + (state == dubbing ? step : -step), 0.0, 1.0);
+        if (level <= 0.0)
+            return;
+
+        // the first moments of every round: what came after the end fades out as the beginning fades in
+        const bool joining = pos < seam;
+        const auto fadeIn = joining && wrapped ? 0.5 - 0.5 * std::cos (pi * (double) pos / (double) seam) : 1.0;
+        for (int c = 0; c < 2; ++c)
+        {
+            auto& t = tape[(size_t) c];
+            const auto z = t.at (pos), over = fadeIn < 1.0 ? t.at (length + pos) : 0.0;
+            wet[c] = level * (fadeIn * z + (1.0 - fadeIn) * over);
+            if (dub > 0.0)
             {
-                const auto z = tape[(size_t) c].at (pos);
-                wet[c] = z * seam;
-                if (state == dubbing)
-                    tape[(size_t) c].write (pos, lostfound::softLimit (z + in[c]));
+                t.write (pos, lostfound::softLimit (z + dub * in[c]));
+                if (joining && runOn == 0)
+                    t.write (length + pos, lostfound::softLimit (t.at (length + pos) + dub * in[c]));
             }
-            if (++pos >= length)
-                pos = 0;
+        }
+        if (++pos >= length)
+        {
+            pos = 0;
+            wrapped = true;
         }
     }
     State current() const noexcept { return state; }
 
 private:
-    void finish() noexcept { length = std::max<juce::int64> (pos, 64); pos = 0; state = playing; }
-    double edge (juce::int64 n, int) const noexcept { return std::min (1.0, (double) n / (0.004 * fs)); }
-    double fs = 48000.0;
+    void start() noexcept { pos = 0; wrapped = false; level = 0.0; }
+    void finish() noexcept
+    {
+        length = std::max<juce::int64> (pos, 64);
+        seam = runOn = std::min (overlap, length / 2);
+        state = playing;
+        start();
+    }
+    double fs = 48000.0, level = 0.0, dub = 0.0; // how much of the loop is heard, and of you is recorded over it
     juce::int64 limit = 0, length = 0, pos = 0, since = 0, heldFor = 0;
+    juce::int64 overlap = 0, seam = 0, runOn = 0; // the length of the join, this loop's, and what's left to record of it
     State state = empty;
-    bool down = false;
+    bool down = false, wrapped = false;
     std::array<lostfound::Buffer, 2> tape;
 };
 
@@ -198,7 +245,7 @@ public:
     enum Knob { level, feedback, time, mode, syncSwitch, outputs, pedal };
     enum Mode { standard, analog, tape, warm, reverse, plusReverb, shimmer, modulate, warp, glitch, loop };
     static constexpr int copies = 1;
-    static Wiring wiring (const KnobValues& k) { return k[outputs] >= 0.25f ? Wiring::stereo : Wiring::mono; }
+    static Wiring wiring (const KnobValues&) { return Wiring::stereo; } // (MONO is made here, so that switching it doesn't click)
     static double secondsFor (int m, double v) noexcept
     {
         return m == reverse ? expRange (v, 0.3, 5.0) : m == shimmer ? expRange (v, 0.2, 0.8) : m == glitch ? expRange (v, 0.010, 0.4) : expRange (v, 0.020, 0.8);
@@ -211,11 +258,15 @@ public:
         for (auto& h : heads) h.prepare (fs, 0.06);
         tank.prepare (fs);
         tank.set (1.1, 2.6, 5200.0, 160.0, 0.2, 0.6, 0.65);
+        ease = glideFor (0.004, fs);
+        gateStep = 1.0 / (0.008 * fs);
         looper.prepare (fs);
         reset();
     }
     void reset()
     {
+        if (wantedMode >= 0)
+            change();
         for (auto& l : lines) l.reset();
         for (auto& h : heads) h.reset();
         for (auto& f : low) f.reset();
@@ -223,54 +274,112 @@ public:
         for (auto& f : high) f.reset();
         tank.reset();
         looper.reset();
-        phase = slow = turn = swell = 0.0;
+        heard = 0;
+        phase = wow = slow = turn = swell = twist = 0.0;
+        startBackwards();
         seconds = target;
-        twist = 0.0;
+        amount = amountTo;
+        repeat = repeatTo;
+        dryGain = dryTo;
+        wide = spread > 0 ? 1.0 : 0.0;
+        gate = 1.0;
         stutter = false;
         stutterGate = 0.0;
+        listening = 1.0;
     }
     void set (const Knobs& k, double bpm) noexcept
     {
-        const auto wanted = rotaryIndex ((float) k[mode], 11);
-        if (wanted != which)
-        {
-            if (wanted == loop || which == loop)
-                looper.reset();
-            which = wanted;
-            settle();
-        }
-        target = secondsFor (which, k[time]);
-        if (k[syncSwitch] >= 0.5)
-            target = syncedSeconds (target, bpm, which == reverse ? 5.0 : which == glitch ? 0.4 : 0.8);
-        amount = effectLevel (k[level]);
-        dryGain = which == reverse ? std::clamp ((1.0 - k[level]) * 20.0, 0.0, 1.0) : 1.0; // MAX in REVERSE: only the effect
-        if (which == reverse && k[level] > 0.95)
-            amount += (1.0 - amount) * (k[level] - 0.95) * 20.0;
-        repeat = 1.04 * k[feedback];
-        spread = juce::roundToInt (2.0 * k[outputs]);
+        knobs = k;
+        tempo = bpm;
+        wantedMode = rotaryIndex ((float) k[mode], 11);
+        wantedSpread = juce::roundToInt (2.0 * k[outputs]);
+        if (which < 0 || gate <= 0.0)
+            change();
+        follow();
         held = k[pedal] >= 0.5;
         if (which == loop)
             looper.pedal (held);
     }
-    void tick (const double* in, double* out) noexcept
+    void tick (const double* input, double* out) noexcept
     {
+        // Another mode or output: the echoes fade out, change over in silence, and fade in again.
+        const bool changing = wantedMode != which || wantedSpread != spread;
+        gate = std::clamp (gate + (changing ? -gateStep : gateStep), 0.0, 1.0);
+        const auto open = smooth (gate);
+        wide = std::clamp (wide + (wantedSpread > 0 ? gateStep : -gateStep), 0.0, 1.0);
+        amount += ease * (amountTo - amount);
+        repeat += ease * (repeatTo - repeat);
+        dryGain += ease * (dryTo - dryGain);
+        const auto mid = 0.5 * (input[0] + input[1]);
+        const double in[2] { mid + wide * (input[0] - mid), mid + wide * (input[1] - mid) };
+
+        double wet[2] {}, dry = dryGain;
         if (which == loop)
         {
-            double w[2];
-            looper.tick (in, w);
-            for (int c = 0; c < 2; ++c)
-                out[c] = in[c] + amount * w[c];
-            return;
+            looper.tick (in, wet);
+            for (auto& w : wet)
+                w *= amount;
         }
-        if (which == glitch)
+        else if (which == glitch)
+            dry = 1.0 - open * glitchTick (in, wet, open);
+        else
+            echoTick (in, wet, open);
+        for (int c = 0; c < 2; ++c)
+            out[c] = dry * in[c] + open * wet[spread == 0 ? 0 : c];
+    }
+    /** The loop: 1 recording, 0.7 overdubbing, 0.4 playing. Elsewhere, the pedal's TWIST or GLT. */
+    double light (int) const noexcept
+    {
+        if (which != loop)
+            return std::max (twist, stutterGate);
+        const auto s = looper.current();
+        return s == Looper::recording ? 1.0 : s == Looper::dubbing ? 0.7 : s == Looper::playing ? 0.4 : 0.0;
+    }
+    Looper::State loopState() const noexcept { return looper.current(); }
+
+private:
+    /** Takes up the mode and the output that were asked for. Only while nothing is heard of the echoes. */
+    void change() noexcept
+    {
+        if (wantedMode != which)
         {
-            glitchTick (in, out);
-            return;
+            if (wantedMode == loop || which == loop)
+                looper.reset();
+            if (which == loop)
+                heard = 0; // the echoes from before the loop are old news
+            if (stutter)
+                for (auto& l : lines)
+                    l.fadeEnd (juce::roundToInt (0.003 * fs));
+            which = wantedMode;
+            settle();
+            tank.reset(); // (these take no time if they weren't in use)
+            for (auto& h : heads) h.reset();
+            swell = stutterGate = 0.0;
+            stutter = false;
+            listening = 1.0;
+            follow();
+            seconds = target;
+            startBackwards();
         }
-        phase += 0.83 / fs;
-        phase -= std::floor (phase);
-        slow += 5.9 / fs;
-        slow -= std::floor (slow);
+        spread = wantedSpread;
+    }
+    /** Where the knobs want things, in this mode. */
+    void follow() noexcept
+    {
+        target = secondsFor (which, knobs[time]);
+        if (knobs[syncSwitch] >= 0.5)
+            target = syncedSeconds (target, tempo, which == reverse ? 5.0 : which == glitch ? 0.4 : 0.8);
+        amountTo = effectLevel (knobs[level]);
+        dryTo = which == reverse ? std::clamp ((1.0 - knobs[level]) * 20.0, 0.0, 1.0) : 1.0; // MAX in REVERSE: only the effect
+        if (which == reverse && knobs[level] > 0.95)
+            amountTo += (1.0 - amountTo) * (knobs[level] - 0.95) * 20.0;
+        repeatTo = 1.04 * knobs[feedback];
+    }
+    void echoTick (const double* in, double* wet, double open) noexcept
+    {
+        wrap (phase += 0.83 / fs);
+        wrap (wow += 0.747 / fs);
+        wrap (slow += 5.9 / fs);
         // TWIST: held down, the echoes spin up; let go and they fall back
         twist += (held ? 1.4 : -2.2) / fs;
         twist = std::clamp (twist, 0.0, 1.0);
@@ -279,7 +388,8 @@ public:
         seconds += (which == tape || which == analog ? 9.0e-5 : 2.6e-4) * (target - seconds);
 
         const auto rep = std::max (repeat, twist * 1.0);
-        double wet[2];
+        if (which == reverse)
+            moveBackwards();
         for (int c = 0; c < 2; ++c)
         {
             auto d = seconds * fs;
@@ -288,14 +398,9 @@ public:
             if (which == modulate || which == warp)
                 d += 0.0022 * fs * (1.0 + std::sin (twoPi * (phase + 0.25 * c)));
             if (which == tape)
-                d += 0.0011 * fs * (1.0 + std::sin (twoPi * phase * 0.9)) + 0.00012 * fs * (1.0 + std::sin (twoPi * slow));
+                d += 0.0011 * fs * (1.0 + std::sin (twoPi * wow)) + 0.00012 * fs * (1.0 + std::sin (twoPi * slow));
             d *= 1.0 + 0.42 * twist * std::sin (twoPi * turn);
-            double z;
-            if (which == reverse)
-                z = backwards (c);
-            else
-                z = lines[(size_t) c].read (d);
-            wet[c] = colour (z, c);
+            wet[c] = open * colour (which == reverse ? backwards (c) : echo (c, d), c); // (what the shifters and the reverb hear, too)
         }
         const double feed[2] { which == shimmer ? 0.55 * wet[0] + 0.62 * heads[0].tick (wet[0], 2.0) : wet[0],
                                which == shimmer ? 0.55 * wet[1] + 0.62 * heads[1].tick (wet[1], 2.006) : wet[1] };
@@ -307,12 +412,13 @@ public:
             const auto r = rep * (pan ? feed[1 - c] : feed[c]);
             // panning: the first echo lands left, and each repeat crosses over
             const auto into = pan && c == 1 ? feed[0] * std::max (rep, 0.0) : x + r;
-            lines[(size_t) c].write (drive (into));
+            lines[(size_t) c].write (drive (open * into)); // (a change of mode mustn't leave a jump on the line either)
         }
+        ++heard;
         if (which == plusReverb)
         {
             double l = 0.0, r = 0.0;
-            tank.tick (wet[0] + 0.35 * in[0], wet[1] + 0.35 * in[1], l, r);
+            tank.tick (wet[0] + 0.35 * open * in[0], wet[1] + 0.35 * open * in[1], l, r);
             wet[0] = 0.8 * wet[0] + 0.75 * l;
             wet[1] = 0.8 * wet[1] + 0.75 * r;
         }
@@ -328,19 +434,10 @@ public:
             wet[1] = 0.35 * wet[1] + (0.5 + 0.7 * bloom) * r;
         }
         for (int c = 0; c < 2; ++c)
-            out[c] = dryGain * in[c] + amount * (1.0 + 0.4 * twist) * wet[c];
+            wet[c] *= amount * (1.0 + 0.4 * twist);
     }
-    /** The loop: 1 recording, 0.7 overdubbing, 0.4 playing. Elsewhere, the pedal's TWIST or GLT. */
-    double light (int) const noexcept
-    {
-        if (which != loop)
-            return std::max (twist, stutterGate);
-        const auto s = looper.current();
-        return s == Looper::recording ? 1.0 : s == Looper::dubbing ? 0.7 : s == Looper::playing ? 0.4 : 0.0;
-    }
-    Looper::State loopState() const noexcept { return looper.current(); }
-
-private:
+    /** What went into the line that many samples ago. */
+    double echo (int c, double samples) const noexcept { return samples < (double) heard ? lines[(size_t) c].read (samples) : 0.0; }
     void settle() noexcept
     {
         const auto lp = which == analog ? 2300.0 : which == tape ? 4300.0 : which == warm ? 5200.0 : which == warp ? 4200.0 : 14000.0;
@@ -359,62 +456,86 @@ private:
         if (which == tape) return 0.8 * std::tanh (1.15 * x / 0.8) / 1.1;
         return lostfound::softLimit (x);
     }
-    /** Two heads running backwards through the last stretch, half a stretch apart. */
-    double backwards (int c) noexcept
+    /** Two heads running backwards through the last stretch, half a stretch apart. Each keeps its own distance and
+        starts over only while it is silent, so turning Time changes the next stretch and never makes one jump. */
+    void startBackwards() noexcept
     {
-        if (c == 0)
+        back = 0.0;
+        place = { 0.0, 0.5 };
+        behind = { 4.0, target * fs + 4.0 };
+    }
+    void moveBackwards() noexcept
+    {
+        wrap (back += 1.0 / (seconds * fs));
+        for (size_t h = 0; h < 2; ++h)
         {
-            back += 1.0 / (seconds * fs);
-            back -= std::floor (back);
+            const auto was = place[h];
+            wrap (place[h] = back + 0.5 * (double) h);
+            behind[h] = place[h] < was ? 4.0 + 2.0 * place[h] * seconds * fs : behind[h] + 2.0;
         }
+    }
+    double backwards (int c) const noexcept
+    {
         double y = 0.0;
-        for (int h = 0; h < 2; ++h)
+        for (size_t h = 0; h < 2; ++h)
         {
-            auto p = back + 0.5 * h;
-            p -= std::floor (p);
-            const auto g = std::sin (pi * p);
-            y += g * g * lines[(size_t) c].read (2.0 * p * seconds * fs + 4.0);
+            const auto g = std::sin (pi * place[h]);
+            y += g * g * echo (c, behind[h]);
         }
         return y;
     }
-    void glitchTick (const double* in, double* out) noexcept
+    /** Returns how much of the dry sound the stutter takes the place of. */
+    double glitchTick (const double* in, double* wet, double open) noexcept
     {
         if (held && ! stutter)
         {
             stutter = true;
-            stutterPos = 0.0;
-            stutterAge = 0.0;
+            stutterPos = stutterAge = 0.0;
+            grain = std::max (0.008, target) * fs;
         }
-        else if (! held && stutterGate <= 0.0)
+        else if (! held && stutter && stutterGate <= 0.0)
+        {
+            // It hears you again. What it heard before the stutter ends in a fade, and the new part starts with one:
+            // held again soon, it may play both.
             stutter = false;
+            for (auto& l : lines)
+                l.fadeEnd (juce::roundToInt (0.003 * fs));
+            listening = 0.0;
+        }
         stutterGate = std::clamp (stutterGate + (held ? 1.0 : -1.0) / (0.004 * fs), 0.0, 1.0);
         if (! stutter)
+        {
+            listening = std::min (1.0, listening + 1.0 / (0.003 * fs));
             for (int c = 0; c < 2; ++c)
-                lines[(size_t) c].write (in[c]);
-        const auto n = std::max (0.008, target) * fs;
+                lines[(size_t) c].write (open * smooth (listening) * in[c]);
+            ++heard;
+            return 0.0;
+        }
         // FEEDBACK is depth here: chopped shorter and, further up, sagging in pitch as it is held
-        const auto p = stutterPos / n, deep = std::min (1.0, repeat);
-        const auto body = 1.0 - 0.55 * deep;
-        const auto g = std::clamp (p * n / (0.0012 * fs), 0.0, 1.0) * std::clamp ((body - p) * n / (0.0015 * fs), 0.0, 1.0);
-        const auto speed = 1.0 - 0.5 * std::max (0.0, deep - 0.4) * std::min (1.0, stutterAge);
+        const auto deep = std::min (1.0, repeat);
+        const auto end = (1.0 - 0.55 * deep) * grain, fade = std::min (0.003 * fs, 0.25 * end);
+        const auto g = smooth (stutterPos / fade) * smooth ((end - stutterPos) / fade), over = smooth (stutterGate);
         for (int c = 0; c < 2; ++c)
+            wet[c] = over * 1.2 * amount * g * echo (c, grain - stutterPos + 4.0);
+        stutterPos += 1.0 - 0.5 * std::max (0.0, deep - 0.4) * std::min (1.0, stutterAge);
+        stutterAge += 1.0 / fs;
+        if (stutterPos >= grain)
         {
-            const auto w = stutter ? g * lines[(size_t) c].read (n - stutterPos + 4.0) : 0.0;
-            out[c] = in[c] * (1.0 - stutterGate * std::min (1.0, amount)) + stutterGate * 1.2 * amount * w;
+            stutterPos = 0.0;
+            grain = std::max (0.008, target) * fs; // Time only counts from one repeat to the next
         }
-        if (stutter)
-        {
-            stutterPos += speed;
-            stutterAge += 1.0 / fs;
-            if (stutterPos >= n)
-                stutterPos = 0.0;
-        }
+        return over * std::min (1.0, amount);
     }
 
-    double fs = 48000.0, amount = 0.5, repeat = 0.3, seconds = 0.4, target = 0.4, dryGain = 1.0;
-    double phase = 0.0, slow = 0.0, turn = 0.0, twist = 0.0, swell = 0.0, back = 0.0, stutterPos = 0.0, stutterAge = 0.0, stutterGate = 0.0;
-    int which = -1, spread = 0;
+    double fs = 48000.0, amount = 0.5, repeat = 0.3, seconds = 0.4, dryGain = 1.0, target = 0.4, amountTo = 0.5, repeatTo = 0.3, dryTo = 1.0;
+    double phase = 0.0, wow = 0.0, slow = 0.0, turn = 0.0, twist = 0.0, swell = 0.0, back = 0.0;
+    double stutterPos = 0.0, stutterAge = 0.0, stutterGate = 0.0, grain = 4800.0, listening = 1.0;
+    double ease = 0.01, gate = 1.0, gateStep = 0.003, wide = 1.0, tempo = 120.0;
+    int which = -1, spread = 0, wantedMode = -1, wantedSpread = 0;
+    juce::int64 heard = 0; // samples since the lines last started from nothing
     bool held = false, stutter = false;
+    Knobs knobs {};
+    std::array<double, 2> behind {}, place { 0.0, 0.5 };
     std::array<Line, 2> lines;
     std::array<Heads, 2> heads;
     std::array<ehx::OnePole, 2> low, low2, high;
