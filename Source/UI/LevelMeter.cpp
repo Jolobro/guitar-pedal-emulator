@@ -38,6 +38,8 @@ void LevelMeter::advance (float seconds)
         peakAge = 0.0f;
     }
     loudest = juce::jmax (loudest, now);
+    if (const auto next = getMark ? getMark() : 200.0f; std::abs (std::exchange (mark, next) - next) > 0.05f)
+        repaint();
     if (std::abs (yFor (shown) - yFor (wasShown)) > 0.2f || std::abs (yFor (peakLine) - yFor (wasPeak)) > 0.2f || (loudest >= 0.0f) != (wasLoudest >= 0.0f))
         repaint();
 }
@@ -104,6 +106,15 @@ void LevelMeter::paint (juce::Graphics& g)
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.fillRect (track.getX(), yFor (peakLine) - 0.75f, track.getWidth(), 1.5f);
     }
+    if (mark < 100.0f)
+    {
+        const auto x = track.getX() - 1.5f, y = yFor (mark);
+        juce::Path pointer;
+        pointer.addTriangle (x, y, x - 6.0f, y - 4.0f, x - 6.0f, y + 4.0f);
+        g.setColour (Palette::accent);
+        g.fillPath (pointer);
+        g.fillRect (track.getX(), y - 0.75f, track.getWidth(), 1.5f);
+    }
 
     if (input)
     {
@@ -119,5 +130,47 @@ void LevelMeter::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
         g.drawText ("GUITAR", juce::Rectangle<float> (0.0f, (high + low) * 0.5f - 7.0f, x - 7.0f, 14.0f), juce::Justification::centredRight);
     }
+}
+
+//==============================================================================
+ReductionMeter::ReductionMeter (std::function<float()> source) : takeReduction (std::move (source)) { startTimerHz (30); }
+
+void ReductionMeter::advance (float seconds)
+{
+    const auto now = juce::jmax (0.0f, takeReduction());
+    const auto next = now > shown ? now : juce::jmax (now, shown - 40.0f * seconds);
+    most = juce::jmax (most, now);
+    if (std::abs (std::exchange (shown, next) - next) > 0.05f)
+        repaint();
+}
+
+void ReductionMeter::mouseDown (const juce::MouseEvent&)
+{
+    shown = most = 0.0f;
+    repaint();
+}
+
+juce::String ReductionMeter::getTooltip()
+{
+    return "How far the limiter is turning the sound down (most: " + (most < 0.05f ? juce::String ("not at all") : juce::String (most, 1) + " dB") + "). Click to reset.";
+}
+
+void ReductionMeter::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    g.setColour (Palette::text);
+    g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)));
+    g.drawText ("GR", b.withHeight (12.0f), juce::Justification::centred);
+
+    const auto track = b.withTrimmedTop (14.0f).withSizeKeepingCentre (8.0f, b.getHeight() - 14.0f);
+    g.setColour (juce::Colour (0xff0e0f10));
+    g.fillRoundedRectangle (track.expanded (1.0f), 2.0f);
+    g.setColour (Palette::accent.withAlpha (0.16f));
+    g.fillRect (track);
+    g.setColour (Palette::accent);
+    g.fillRect (track.withHeight (track.getHeight() * juce::jlimit (0.0f, 1.0f, shown / bottom)));
+    g.setColour (juce::Colours::black.withAlpha (0.55f)); // every 6 dB
+    for (int i = 1; i < 3; ++i)
+        g.fillRect (track.getX(), track.getY() + track.getHeight() * (float) i / 3.0f - 0.5f, track.getWidth(), 1.0f);
 }
 } // namespace pe

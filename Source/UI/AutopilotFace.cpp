@@ -1,4 +1,5 @@
 #include "AutopilotFace.h"
+#include "PanelPicture.h"
 #include "PedalComponent.h"
 #include "PluginProcessor.h"
 #include "Pedals/Autopilot.h"
@@ -58,30 +59,25 @@ void drawInk (juce::Graphics& g, const juce::Image& sheet, const juce::String& t
 }
 
 //==============================================================================
-/** The still part of the drawing, kept as a ready-made picture so the needle is cheap to redraw. */
-struct Backdrop final : juce::Component
+/** The still part of the drawing. */
+void drawBackdrop (juce::Graphics& g, const juce::Image& base)
 {
-    Backdrop()
-    {
-        setInterceptsMouseClicks (false, false);
-        setBufferedToImage (true);
-    }
-    void paint (juce::Graphics& g) override
-    {
-        juce::Path shape;
-        shape.addRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 11.0f);
-        g.reduceClipRegion (shape);
-        drawPart (g, art->base, { 0, 0, autopilotWidth, autopilotHeight }, getLocalBounds().toFloat());
-    }
-    SharedArt art;
-};
+    const juce::Rectangle<int> all (autopilotWidth, autopilotHeight);
+    juce::Path shape;
+    shape.addRoundedRectangle (all.toFloat().reduced (1.0f), 11.0f);
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (shape);
+    drawPart (g, base, all, all.toFloat());
+}
 
 /** A scribbled ball that turns, with its value written above it. */
-struct FaceKnob final : juce::Slider
+struct FaceKnob final : BoardSlider
 {
     FaceKnob (juce::RangedAudioParameter& param, const KnobSpec& spec, int knobIndex, juce::Point<int> centreOnPanel, float r, juce::Colour inkColour)
-        : juce::Slider (spec.name), index (knobIndex), at (centreOnPanel), radius (r), ink (inkColour), format (spec.format), attachment (param, *this)
+        : BoardSlider (spec.name), index (knobIndex), at (centreOnPanel), radius (r), ink (inkColour), format (spec.format), attachment (param, *this)
     {
+        setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true); // (how it's drawn, for the ring round it)
+        getProperties().set ("modRing", "40 46 " + juce::String (r + 2.0f));
         setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
         setDoubleClickReturnValue (true, spec.defaultValue);
@@ -148,8 +144,10 @@ struct FaceButton final : juce::Component, juce::SettableTooltipClient
 
     bool isLit() const { return choice >= 0 ? rotaryIndex (value, count) == choice : (value >= 0.5f) != inverted; }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent& e) override
     {
+        if (openedModMenu (*this, e))
+            return;
         attachment.setValueAsCompleteGesture (choice >= 0 ? rotaryValue (choice, count) : (value >= 0.5f ? 0.0f : 1.0f));
         repaint();
     }
@@ -325,6 +323,7 @@ private:
     {
         auto k = std::make_unique<FaceKnob> (paramFor (knob), info.knobs[(size_t) knob], knob, centre, radius, ink);
         const auto bounds = k->panelBounds();
+        setModTarget (*k, ModTarget::knob (slot, knob));
         add (parent, std::move (k), bounds);
     }
 
@@ -334,8 +333,10 @@ private:
         for (int i = 0; i < count; ++i)
         {
             const auto area = first.translated (step * i, 0);
-            add (parent, std::make_unique<FaceButton> (paramFor (knob), spec.name + " " + juce::String (i + 1),
-                                                       spec.name + ", " + spec.format (rotaryValue (i, count)) + ": " + spec.help, area, area, i, count, false), area);
+            auto button = std::make_unique<FaceButton> (paramFor (knob), spec.name + " " + juce::String (i + 1),
+                                                        spec.name + ", " + spec.format (rotaryValue (i, count)) + ": " + spec.help, area, area, i, count, false);
+            setModTarget (*button, ModTarget::knob (slot, knob), i < count - 1); // (one badge for the row, at its end)
+            add (parent, std::move (button), area);
         }
     }
 
@@ -343,12 +344,12 @@ private:
     void addStomp (int knob, int x, int width)
     {
         const juce::Rectangle<int> area (x, 349, width, 82), lamp (x + 14, 363, width - 28, 24);
-        if (knob < 0)
-            add (*this, std::make_unique<FaceButton> (*processor.apvts.getParameter (PedalProcessor::bypassParamId (slot)), "Pedal",
-                                                      "Pedal: switches the whole pedal in and out.", area, lamp, -1, 0, true), area);
-        else
-            add (*this, std::make_unique<FaceButton> (paramFor (knob), info.knobs[(size_t) knob].name,
-                                                      info.knobs[(size_t) knob].name + ": " + info.knobs[(size_t) knob].help, area, lamp, -1, 0, false), area);
+        auto button = knob < 0 ? std::make_unique<FaceButton> (*processor.apvts.getParameter (PedalProcessor::bypassParamId (slot)), "Pedal",
+                                                               "Pedal: switches the whole pedal in and out.", area, lamp, -1, 0, true)
+                               : std::make_unique<FaceButton> (paramFor (knob), info.knobs[(size_t) knob].name,
+                                                               info.knobs[(size_t) knob].name + ": " + info.knobs[(size_t) knob].help, area, lamp, -1, 0, false);
+        setModTarget (*button, knob < 0 ? ModTarget::onOff (slot) : ModTarget::knob (slot, knob));
+        add (*this, std::move (button), area);
     }
 
     void toggleHatch()
@@ -381,7 +382,7 @@ private:
     const int slot;
     const PedalInfo& info;
     SharedArt art;
-    Backdrop backdrop;
+    PanelPicture backdrop { [this] (juce::Graphics& g) { drawBackdrop (g, art->base); } }; // so the needle is cheap to redraw
     Meter meter;
     juce::Component inside; // the hatch's controls
     Door door;

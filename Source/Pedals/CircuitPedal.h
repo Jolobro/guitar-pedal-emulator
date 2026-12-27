@@ -49,6 +49,7 @@ public:
         oversampling->initProcessing ((size_t) maxBlockSize);
         osRate = sampleRate * (double) (1 << stages);
         smoothing = 1.0 - std::exp (-(double) Model::controlInterval / (0.03 * osRate));
+        closely = 1.0 - std::exp (-(double) Model::controlInterval / (0.003 * osRate));
         for (auto& m : models)
             m.prepare (osRate);
         sides.prepare (sampleRate);
@@ -76,6 +77,7 @@ public:
 
     int latencySamples() const override { return latencyOf (oversampling); }
     void setInLoop (bool inLoop) override { if (oversampling != nullptr) oversampling->setQuick (inLoop); }
+    void setMoving (std::uint64_t knobs) override { moving = knobs; }
 
     static constexpr int numLights = 4;
     float light (int index) const override
@@ -122,7 +124,7 @@ public:
                     }
                     else if (std::abs (target - current[k]) > 1e-5f)
                     {
-                        current[k] += (float) smoothing * (target - current[k]);
+                        current[k] += (float) ((moving >> k & 1u) != 0 ? closely : smoothing) * (target - current[k]);
                         if (std::abs (target - current[k]) < 1e-4f)
                             current[k] = target;
                         moved = true;
@@ -152,7 +154,8 @@ public:
 private:
     int numCh = 2, counter = 0, osStages = 2;
     bool first = true;
-    double osRate = 192000.0, smoothing = 0.1;
+    double osRate = 192000.0, smoothing = 0.1, closely = 0.5; // how fast the knobs follow, and those an LFO moves
+    std::uint64_t moving = 0;
     std::unique_ptr<Oversampler> oversampling;
     std::array<Model, 2> models; // left and right
     SharedSides sides;

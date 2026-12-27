@@ -11,6 +11,8 @@ constexpr const char* splitterTag = "Splitter";
 constexpr const char* mixerTag = "Mixer";
 constexpr const char* receiveTag = "Receive"; // where the loop of the pedal in this slot ends
 constexpr const char* pathAttribute = "path"; // "B" on a pedal on path B
+constexpr const char* modulationTag = "Modulation"; // what the LFOs and the envelope follower move
+constexpr const char* linkTag = "Link";
 
 /** A rotary's position is saved as a fraction of its range, so boards also record how many positions
     each rotary had (attribute "k4_positions"): a pedal can gain modes without moving saved ones. */
@@ -146,6 +148,44 @@ bool typeHasLoop (int typeIndex)
     const auto& types = pe::getPedalTypes();
     return juce::isPositiveAndBelow (typeIndex, (int) types.size()) && types[(size_t) typeIndex].info.hasLoop;
 }
+
+/** A control's description, or null if that pedal hasn't got that many. */
+const pe::KnobSpec* specOf (int typeIndex, int knob)
+{
+    const auto& types = pe::getPedalTypes();
+    if (! juce::isPositiveAndBelow (typeIndex, (int) types.size()) || ! juce::isPositiveAndBelow (knob, (int) types[(size_t) typeIndex].info.knobs.size()))
+        return nullptr;
+    return &types[(size_t) typeIndex].info.knobs[(size_t) knob];
+}
+
+bool hasTwoPositions (const pe::KnobSpec& spec) { return spec.isFootswitch || (spec.isSwitch && ! spec.isThreeWay) || spec.rotaryNames.size() == 2; }
+
+/** What isn't part of any pedal: these belong to the whole board, and a preset changes them with it. */
+const juce::StringArray& pluginParamIds()
+{
+    static const juce::StringArray ids = []
+    {
+        juce::StringArray all { PedalProcessor::preGainId, PedalProcessor::masterId };
+        for (int c = 0; c < PedalProcessor::numLimiterControls; ++c)
+            all.add (PedalProcessor::limiterParamId (c));
+        for (int i = 0; i < pe::kNumLfos; ++i)
+            for (int c = 0; c < PedalProcessor::numLfoControls; ++c)
+                all.add (PedalProcessor::lfoParamId (i, c));
+        for (int c = 0; c < PedalProcessor::numEnvelopeControls; ++c)
+            all.add (PedalProcessor::envelopeParamId (c));
+        return all;
+    }();
+    return ids;
+}
+
+/** How a saved board names a source ("lfo1", "envelope") and a control ("s1_k3", "s1_bypass" for slot 1's own, "mix_pan_a"). */
+juce::String savedNameOfSource (int source) { return source == pe::kEnvelope ? juce::String ("envelope") : "lfo" + juce::String (source + 1); }
+juce::String savedNameOfTarget (int target)
+{
+    const auto slot = pe::ModTarget::slotOf (target), control = pe::ModTarget::controlOf (target);
+    return slot < 0 ? PedalProcessor::splitParamId (control)
+         : control == pe::kKnobsPerPedal ? "s" + juce::String (slot + 1) + "_bypass" : PedalProcessor::knobParamId (slot, control);
+}
 } // namespace
 
 //==============================================================================
@@ -172,7 +212,20 @@ PedalProcessor::PedalProcessor()
     preGainParam = apvts.getRawParameterValue (preGainId);
     masterParam = apvts.getRawParameterValue (masterId);
     for (int c = 0; c < numSplitControls; ++c)
+    {
         splitParams[(size_t) c] = apvts.getRawParameterValue (splitParamId (c));
+        splitRanges[(size_t) c] = apvts.getParameter (splitParamId (c));
+    }
+    for (int c = 0; c < numLimiterControls; ++c)
+        limiterParams[(size_t) c] = apvts.getRawParameterValue (limiterParamId (c));
+    for (int i = 0; i < pe::kNumLfos; ++i)
+    {
+        for (int c = 0; c < numLfoControls; ++c)
+            lfoParams[(size_t) i][(size_t) c] = apvts.getRawParameterValue (lfoParamId (i, c));
+        lfoSynced[(size_t) i] = lfoParams[(size_t) i][lfoSync];
+    }
+    for (int c = 0; c < numEnvelopeControls; ++c)
+        envelopeParams[(size_t) c] = apvts.getRawParameterValue (envelopeParamId (c));
 }
 
 PedalProcessor::~PedalProcessor()
@@ -232,6 +285,43 @@ juce::AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createParame
     group->addChild (std::make_unique<juce::AudioParameterFloat> (id (mixPanB), "Mixer: Pan B", juce::NormalisableRange<float> (-1.0f, 1.0f), 0.0f, text (formatPan)));
     group->addChild (std::make_unique<juce::AudioParameterBool> (id (mixFlipB), "Mixer: Flip B", false, juce::AudioParameterBoolAttributes()
                          .withStringFromValueFunction ([] (bool v, int) { return juce::String (v ? "Flipped" : "Normal"); })));
+    layout.add (std::move (group));
+
+    // The limiter, the LFOs and the envelope follower: version 6, behind all of those.
+    const auto newId = [] (const juce::String& name) { return juce::ParameterID { name, 6 }; };
+    using Range = juce::NormalisableRange<float>;
+    const auto skewed = [] (float from, float middle, float to, float step)
+    {
+        Range r (from, to, step);
+        r.setSkewForCentre (middle);
+        return r;
+    };
+    const auto percent = [] (float v, int) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; };
+    const auto milliseconds = [] (float v, int)
+    { return v < 9.95f ? juce::String (v, 1) + " ms" : v < 999.5f ? juce::String (juce::roundToInt (v)) + " ms" : juce::String (v * 0.001f, 2) + " s"; };
+    const auto addFloat = [&] (const juce::String& paramId, const juce::String& name, const Range& r, float value, auto function)
+    { group->addChild (std::make_unique<juce::AudioParameterFloat> (newId (paramId), name, r, value, text (function))); };
+
+    group = std::make_unique<juce::AudioProcessorParameterGroup> ("limiter", "Limiter", " | ");
+    group->addChild (std::make_unique<juce::AudioParameterBool> (newId (limiterParamId (limiterOn)), "Limiter: On", false));
+    addFloat (limiterParamId (limiterThreshold), "Limiter: Threshold", Range (-40.0f, 0.0f, 0.1f), -6.0f, formatDb);
+    addFloat (limiterParamId (limiterMakeUp), "Limiter: Make-Up", Range (0.0f, 24.0f, 0.1f), 0.0f, formatDb);
+    layout.add (std::move (group));
+
+    group = std::make_unique<juce::AudioProcessorParameterGroup> ("modulation", "LFOs & Envelope", " | ");
+    for (int i = 0; i < pe::kNumLfos; ++i)
+    {
+        const auto name = pe::modSourceName (i) + ": ";
+        addFloat (lfoParamId (i, lfoRate), name + "Rate", Range (0.0f, 1.0f), 0.5f,
+                  [this, i] (float v, int) { const auto* synced = lfoSynced[(size_t) i]; return pe::lfo::rateText (v, synced != nullptr && synced->load() > 0.5f); });
+        addFloat (lfoParamId (i, lfoDepth), name + "Depth", Range (0.0f, 1.0f), 1.0f, percent);
+        group->addChild (std::make_unique<juce::AudioParameterChoice> (newId (lfoParamId (i, lfoShape)), name + "Shape", pe::lfo::shapeNames(), (int) pe::lfo::sine));
+        group->addChild (std::make_unique<juce::AudioParameterBool> (newId (lfoParamId (i, lfoSync)), name + "Sync", false));
+    }
+    addFloat (envelopeParamId (envSensitivity), "Envelope: Sensitivity", Range (0.0f, 40.0f, 0.1f), 12.0f, formatDb);
+    addFloat (envelopeParamId (envAttack), "Envelope: Attack", skewed (1.0f, 25.0f, 500.0f, 0.1f), 10.0f, milliseconds);
+    addFloat (envelopeParamId (envRelease), "Envelope: Release", skewed (20.0f, 300.0f, 3000.0f, 1.0f), 200.0f, milliseconds);
+    addFloat (envelopeParamId (envDepth), "Envelope: Depth", Range (0.0f, 1.0f), 1.0f, percent);
     layout.add (std::move (group));
 
     return layout;
@@ -340,14 +430,16 @@ void PedalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto* scratch : { &dryBuffer, &pathBuffer, &keyBuffer })
         scratch->setSize (2, samplesPerBlock);
     paths.prepare (sampleRate, samplesPerBlock);
+    limiter.prepare (sampleRate, getLimiterControls());
+    modSources.prepare (sampleRate, samplesPerBlock);
     wasSplit = false;
     silentSeconds = 0.0;
     lastOutput = 1.0f;
 }
 
-pe::SignalPaths::Controls PedalProcessor::getSplitControls() const
+pe::SignalPaths::Controls PedalProcessor::getSplitControls (const std::array<float, numSplitControls>& values) const
 {
-    const auto value = [this] (int control) { return splitParams[(size_t) control]->load(); };
+    const auto value = [&] (int control) { return values[(size_t) control]; };
     pe::SignalPaths::Controls c;
     c.crossover = value (splitMode) > 0.5f;
     c.frequency = value (splitFrequency);
@@ -355,7 +447,25 @@ pe::SignalPaths::Controls PedalProcessor::getSplitControls() const
     c.panA = value (mixPanA);
     c.panB = value (mixPanB);
     c.flipB = value (mixFlipB) > 0.5f;
+    c.moving = splitMoves.any();
     return c;
+}
+
+pe::Limiter::Controls PedalProcessor::getLimiterControls() const
+{
+    return { limiterParams[limiterOn]->load() > 0.5f, limiterParams[limiterThreshold]->load(), limiterParams[limiterMakeUp]->load() };
+}
+
+pe::ModSources::Settings PedalProcessor::getModSettings() const
+{
+    pe::ModSources::Settings s;
+    for (size_t i = 0; i < s.lfos.size(); ++i)
+    {
+        const auto& p = lfoParams[i];
+        s.lfos[i] = { p[lfoRate]->load(), p[lfoDepth]->load(), juce::roundToInt (p[lfoShape]->load()), p[lfoSync]->load() > 0.5f };
+    }
+    s.envelope = { envelopeParams[envSensitivity]->load(), envelopeParams[envAttack]->load(), envelopeParams[envRelease]->load(), envelopeParams[envDepth]->load() };
+    return s;
 }
 
 /** Once a block, before anything plays: which pedal is in the slot, whether it's on, and where its knobs are. */
@@ -368,20 +478,94 @@ void PedalProcessor::readSlot (int slot, double bpm)
     if (pedal == nullptr)
         return;
 
-    const bool bypassed = rt.bypass->load() > 0.5f;
+    for (size_t k = 0; k < rt.resting.size(); ++k)
+        rt.resting[k] = rt.knobs[k]->load();
+    rt.values = rt.resting;
+    rt.bypassed = rt.bypass->load() > 0.5f;
+    links.collect (slot, rt.moves);
+    const bool switchMoves = (rt.moves.controls >> pe::kKnobsPerPedal & 1u) != 0;
+    if (rt.moves.any())
+        moveKnobs (slot, 0);
+    else
+        rt.flipped.store (0, std::memory_order_relaxed);
+    const bool bypassed = rt.bypassed != ((rt.flipped.load (std::memory_order_relaxed) >> pe::kKnobsPerPedal & 1u) != 0);
     if (const auto uid = slotUid[(size_t) slot].load(); uid != rt.lastUid)
     {
         rt.lastUid = uid; // another pedal: no fade from what the last one was doing
         rt.wet.setCurrentAndTargetValue (bypassed ? 0.0f : 1.0f);
     }
     rt.wet.setTargetValue (bypassed ? 0.0f : 1.0f);
-    if (bypassed && ! rt.wet.isSmoothing())
-        return; // fully bypassed: true bypass, skip the DSP
+    if (bypassed && ! rt.wet.isSmoothing() && ! switchMoves)
+        return; // fully bypassed: true bypass, skip the DSP (but one that an LFO may switch on at any moment goes on listening)
 
-    for (size_t k = 0; k < rt.values.size(); ++k)
-        rt.values[k] = rt.knobs[k]->load();
     pedal->setTempo (bpm);
+    pedal->setMoving (rt.moves.controls);
     rt.playing = pedal;
+}
+
+/** Puts a pedal's knobs and switches where the LFOs and the envelope have them at this step. */
+void PedalProcessor::moveKnobs (int slot, int step)
+{
+    auto& rt = runtime[(size_t) slot];
+    rt.step = step;
+    rt.values = rt.resting;
+    const auto& now = modSources.at (step);
+    const auto twoWay = rt.twoWay.load (std::memory_order_relaxed), withHold = rt.withHold.load (std::memory_order_relaxed),
+               were = rt.flipped.load (std::memory_order_relaxed);
+    uint64_t flipped = 0;
+    for (int i = 0; i < rt.moves.count; ++i)
+    {
+        const auto& move = rt.moves.list[(size_t) i];
+        const auto bit = uint64_t (1) << move.control;
+        if ((twoWay & bit) == 0)
+            rt.values[(size_t) move.control] += now.push (move.source, move.amount);
+        else if (now.flips (move.source, move.amount, (were & bit) != 0))
+            flipped |= bit;
+    }
+    for (auto bits = rt.moves.controls & ~(uint64_t (1) << pe::kKnobsPerPedal); bits != 0; bits &= bits - 1)
+    {
+        const auto control = std::countr_zero (bits);
+        const auto bit = uint64_t (1) << control;
+        auto& value = rt.values[(size_t) control];
+        if ((twoWay & bit) == 0)
+            value = juce::jlimit (0.0f, 1.0f, value);
+        else if ((flipped & bit) != 0)
+            value = (withHold & bit) != 0 ? (value >= 0.25f ? 0.0f : 0.5f) : (value >= 0.5f ? 0.0f : 1.0f);
+    }
+    rt.flipped.store (flipped, std::memory_order_relaxed);
+    if ((rt.moves.controls >> pe::kKnobsPerPedal & 1u) != 0)
+        rt.wet.setTargetValue (rt.bypassed != ((flipped >> pe::kKnobsPerPedal & 1u) != 0) ? 0.0f : 1.0f);
+}
+
+/** The same for the Splitter and the Mixer. */
+void PedalProcessor::moveSplit (int step)
+{
+    splitStep = step;
+    const auto& now = modSources.at (step);
+    constexpr auto twoWay = uint64_t (1) << splitMode | uint64_t (1) << mixFlipB;
+    const auto were = splitFlipped.load (std::memory_order_relaxed);
+    std::array<float, numSplitControls> push {};
+    uint64_t flipped = 0;
+    for (int i = 0; i < splitMoves.count; ++i)
+    {
+        const auto& move = splitMoves.list[(size_t) i];
+        const auto bit = uint64_t (1) << move.control;
+        if ((twoWay & bit) == 0)
+            push[(size_t) move.control] += now.push (move.source, move.amount);
+        else if (now.flips (move.source, move.amount, (were & bit) != 0))
+            flipped |= bit;
+    }
+    auto values = splitRest;
+    for (auto bits = splitMoves.controls; bits != 0; bits &= bits - 1)
+    {
+        const auto c = (size_t) std::countr_zero (bits);
+        if ((twoWay >> c & 1u) == 0)
+            values[c] = splitRanges[c]->convertFrom0to1 (juce::jlimit (0.0f, 1.0f, splitRanges[c]->convertTo0to1 (values[c]) + push[c]));
+        else if ((flipped >> c & 1u) != 0)
+            values[c] = values[c] > 0.5f ? 0.0f : 1.0f;
+    }
+    splitFlipped.store (flipped, std::memory_order_relaxed);
+    split = getSplitControls (values);
 }
 
 /** Finds the loops that have something in them that's on, and tells every pedal whether it's in one. (Empty, or with
@@ -427,22 +611,33 @@ int PedalProcessor::endOfLoop (const Block& block, int index) const
 void PedalProcessor::runItem (const Block& block, int index, int start, int numSamples)
 {
     const auto item = block.row.items[(size_t) index];
-    const auto channels = block.a.numChannels;
-    std::array<float*, 2> a {}, b {};
-    for (size_t ch = 0; ch < (size_t) channels; ++ch)
-    {
-        a[ch] = block.a.channels[ch] + start;
-        b[ch] = block.b.channels[ch] + start;
-    }
-
     if (item == BoardRow::splitter || item == BoardRow::mixer)
     {
         if (block.splitterAt < 0)
             return;
-        if (item == BoardRow::splitter)
-            paths.split (a.data(), b.data(), channels, numSamples, block.split);
+        const auto run = [&] (int from, int length)
+        {
+            const auto channels = block.a.numChannels;
+            std::array<float*, 2> a {}, b {};
+            for (size_t ch = 0; ch < (size_t) channels; ++ch)
+            {
+                a[ch] = block.a.channels[ch] + from;
+                b[ch] = block.b.channels[ch] + from;
+            }
+            if (item == BoardRow::splitter)
+                paths.split (a.data(), b.data(), channels, length, split);
+            else
+                paths.mix (a.data(), b.data(), channels, length, split, block.lateA, block.lateB);
+        };
+        if (! splitMoves.any())
+            run (start, numSamples);
         else
-            paths.mix (a.data(), b.data(), channels, numSamples, block.split, block.lateA, block.lateB);
+            inSteps (start, numSamples, [&] (int from, int length)
+            {
+                if (const auto step = from / modSources.samplesPerStep(); step != splitStep)
+                    moveSplit (step);
+                run (from, length);
+            });
     }
     else if (BoardRow::isPedal (item))
     {
@@ -459,10 +654,25 @@ void PedalProcessor::runItem (const Block& block, int index, int start, int numS
 void PedalProcessor::runSlot (int slot, const Path& path, int start, int numSamples)
 {
     auto& rt = runtime[(size_t) slot];
-    auto* const pedal = rt.playing;
-    if (pedal == nullptr)
+    if (rt.playing == nullptr)
         return;
+    if (! rt.moves.any())
+    {
+        playSlot (slot, path, start, numSamples);
+        return;
+    }
+    inSteps (start, numSamples, [&] (int from, int length)
+    {
+        if (const auto step = from / modSources.samplesPerStep(); step != rt.step)
+            moveKnobs (slot, step);
+        playSlot (slot, path, from, length);
+    });
+}
 
+void PedalProcessor::playSlot (int slot, const Path& path, int start, int numSamples)
+{
+    auto& rt = runtime[(size_t) slot];
+    auto* const pedal = rt.playing;
     std::array<float*, 2> channels {};
     for (int ch = 0; ch < path.numChannels; ++ch)
         channels[(size_t) ch] = path.channels[(size_t) ch] + start;
@@ -500,6 +710,9 @@ void PedalProcessor::runSlot (int slot, const Path& path, int start, int numSamp
 void PedalProcessor::runSend (int slot, const Path& path, int at)
 {
     auto& rt = runtime[(size_t) slot];
+    if (rt.moves.any())
+        if (const auto step = at / modSources.samplesPerStep(); step != rt.step)
+            moveKnobs (slot, step);
     rt.wetNow = rt.wet.getNextValue();
     pe::Pedal::Sample dry {}, sample {};
     for (size_t ch = 0; ch < (size_t) path.numChannels; ++ch)
@@ -530,11 +743,20 @@ void PedalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const auto numIn = getTotalNumInputChannels();
     const auto numOut = getTotalNumOutputChannels();
 
-    double bpm = 120.0;
+    pe::ModSources::Clock clock;
     if (auto* playHead = getPlayHead())
         if (const auto position = playHead->getPosition())
-            if (const auto hostBpm = position->getBpm())
-                bpm = *hostBpm;
+        {
+            clock.bpm = position->getBpm().orFallback (120.0);
+            if (const auto signature = position->getTimeSignature(); signature.hasValue() && signature->numerator > 0 && signature->denominator > 0)
+                clock.beatsPerBar = 4.0 * signature->numerator / signature->denominator;
+            const auto beat = position->getPpqPosition();
+            const auto seconds = position->getTimeInSeconds();
+            clock.beat = beat.orFallback (0.0);
+            clock.seconds = seconds.orFallback (clock.beat * 60.0 / juce::jmax (1.0, clock.bpm));
+            clock.playing = position->getIsPlaying() && (beat.hasValue() || seconds.hasValue());
+        }
+    const auto bpm = clock.bpm;
 
     if (numSamples == 0)
         return;
@@ -566,6 +788,9 @@ void PedalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     const auto loudestIn = raisePeak (inputPeak, buffer, a.numChannels, numSamples);
 
+    // the LFOs, and the envelope follower, which listens to the guitar as it comes into the first pedal
+    modSources.run (a.channels.data(), a.numChannels, numSamples, getModSettings(), clock);
+
     auto& row = block.row;
     row = BoardRow::unpack (packedRow.load());
     if (canRest (row, loudestIn <= 0.0f, numSamples))
@@ -574,7 +799,13 @@ void PedalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    block.split = getSplitControls();
+    for (size_t c = 0; c < splitRest.size(); ++c)
+        splitRest[c] = splitParams[c]->load();
+    links.collect (pe::kMaxSlots, splitMoves);
+    if (splitMoves.any())
+        moveSplit (0);
+    else
+        split = getSplitControls (splitRest);
     block.splitterAt = row.find (BoardRow::splitter);
     block.mixerAt = row.find (BoardRow::mixer);
     if (block.splitterAt < 0 || block.mixerAt < 0)
@@ -628,6 +859,7 @@ void PedalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int ch = 0; ch < a.numChannels; ++ch)
             a.channels[(size_t) ch][i] *= g;
     }
+    limiter.process (a.channels.data(), a.numChannels, numSamples, getLimiterControls());
     lastOutput = raisePeak (outputPeak, buffer, a.numChannels, numSamples);
 }
 
@@ -695,6 +927,78 @@ void PedalProcessor::handleAsyncUpdate()
 }
 
 //==============================================================================
+// What the LFOs and the envelope follower move
+
+bool PedalProcessor::isOnBoard (int target) const
+{
+    if (pe::ModTarget::isSplit (target))
+        return isSplit();
+    const auto slot = pe::ModTarget::slotOf (target), control = pe::ModTarget::controlOf (target);
+    return slot >= 0 && getSlotType (slot) >= 0 && (control == pe::kKnobsPerPedal || specOf (getSlotType (slot), control) != nullptr);
+}
+
+bool PedalProcessor::isTwoWay (int target) const
+{
+    const auto control = pe::ModTarget::controlOf (target);
+    if (pe::ModTarget::isSplit (target))
+        return control == splitMode || control == mixFlipB;
+    if (control == pe::kKnobsPerPedal)
+        return true;
+    const auto* spec = specOf (getSlotType (pe::ModTarget::slotOf (target)), control);
+    return spec != nullptr && hasTwoPositions (*spec);
+}
+
+bool PedalProcessor::isFlipped (int target) const
+{
+    const auto slot = pe::ModTarget::slotOf (target);
+    return ((slot < 0 ? splitFlipped : runtime[(size_t) slot].flipped).load (std::memory_order_relaxed) >> pe::ModTarget::controlOf (target) & 1u) != 0;
+}
+
+juce::String PedalProcessor::getTargetName (int target) const
+{
+    const auto slot = pe::ModTarget::slotOf (target), control = pe::ModTarget::controlOf (target);
+    if (slot < 0)
+        return getTargetParam (target)->getName (100);
+    const auto* spec = specOf (getSlotType (slot), control);
+    return nameOfType (getSlotType (slot)) + ": " + (spec != nullptr ? spec->name : juce::String ("On / Off"));
+}
+
+juce::RangedAudioParameter* PedalProcessor::getTargetParam (int target) const
+{
+    const auto slot = pe::ModTarget::slotOf (target), control = pe::ModTarget::controlOf (target);
+    return apvts.getParameter (slot < 0 ? splitParamId (control) : control == pe::kKnobsPerPedal ? bypassParamId (slot) : knobParamId (slot, control));
+}
+
+void PedalProcessor::addLink (int source, int target)
+{
+    if (! isOnBoard (target) || links.has (source, target))
+        return;
+    const auto slot = pe::ModTarget::slotOf (target);
+    const auto* spec = slot < 0 ? nullptr : specOf (getSlotType (slot), pe::ModTarget::controlOf (target));
+    const bool stepped = spec != nullptr && (spec->isThreeWay || ! spec->rotaryNames.empty()); // far enough to reach the next position
+    const auto amount = isTwoWay (target) ? (source == pe::kEnvelope ? 0.5f : 1.0f) : stepped || source == pe::kEnvelope ? 0.5f : 0.25f;
+    rememberForUndo (pe::modSourceName (source) + " on " + getTargetName (target));
+    setLinkAmount (source, target, amount, false);
+}
+
+void PedalProcessor::removeLink (int source, int target)
+{
+    if (! links.has (source, target))
+        return;
+    rememberForUndo ("Take " + pe::modSourceName (source) + " off " + getTargetName (target));
+    links.remove (source, target);
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+void PedalProcessor::setLinkAmount (int source, int target, float amount, bool rememberForUndoFirst)
+{
+    if (rememberForUndoFirst)
+        rememberForUndo (pe::modSourceName (source) + " amount on " + getTargetName (target));
+    links.set (source, target, amount);
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+//==============================================================================
 // The pedals themselves
 
 void PedalProcessor::getReady (pe::Pedal& pedal) const
@@ -727,7 +1031,17 @@ void PedalProcessor::seatPedal (int slot, int typeIndex, FreshPedal fresh, uint3
         const juce::ScopedLock sl (pedalLock);
         if (fresh.pedal != nullptr && fresh.format != preparedFormat)
             getReady (*fresh.pedal); // the sample rate or block size changed meanwhile
+        links.removeSlot (slot); // what moved the old one's knobs means nothing to the new one
         old = std::exchange (rt.pedal, std::move (fresh.pedal));
+        uint64_t twoWay = uint64_t (1) << pe::kKnobsPerPedal, withHold = 0;
+        for (int k = 0; k < pe::kKnobsPerPedal; ++k)
+            if (const auto* spec = specOf (typeIndex, k))
+            {
+                twoWay |= (uint64_t) (hasTwoPositions (*spec) ? 1 : 0) << k;
+                withHold |= (uint64_t) (spec->hasHold ? 1 : 0) << k;
+            }
+        rt.twoWay.store (twoWay);
+        rt.withHold.store (withHold);
         rt.live.store (rt.pedal.get());
         slotUid[(size_t) slot].store (uid);
         slotTypes[(size_t) slot].store (typeIndex);
@@ -775,6 +1089,7 @@ void PedalProcessor::setSplitDefaults()
         auto* param = apvts.getParameter (splitParamId (c));
         moveParameter (splitParamId (c), param->convertFrom0to1 (param->getDefaultValue()));
     }
+    links.removeSlot (pe::kMaxSlots);
 }
 
 //==============================================================================
@@ -852,7 +1167,10 @@ void PedalProcessor::removePedalAt (int index)
     if (BoardRow::isPedal (item))
         seatPedal (item, -1, {}, 0);
     else
+    {
         splitUid = 0;
+        links.removeSlot (pe::kMaxSlots);
+    }
     boardChanged();
 }
 
@@ -926,6 +1244,7 @@ void PedalProcessor::resetBoard()
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
             ranged->setValueNotifyingHost (ranged->getDefaultValue());
 
+    links.clear();
     splitUid = 0;
     boardUid = ++lastUid;
     presets.setCurrentPresetName ({});
@@ -950,10 +1269,11 @@ PedalProcessor::BoardStep PedalProcessor::currentStep (const juce::String& actio
     }
     for (size_t c = 0; c < (size_t) numSplitControls; ++c)
         step.split[c] = splitParams[c]->load();
+    step.links = links.all();
     step.splitUid = splitUid;
     step.boardUid = boardUid;
-    step.preGain = preGainParam->load();
-    step.master = masterParam->load();
+    for (const auto& id : pluginParamIds())
+        step.plugin.push_back (apvts.getRawParameterValue (id)->load());
     step.presetName = presets.getCurrentPresetName();
     return step;
 }
@@ -1021,11 +1341,13 @@ void PedalProcessor::stepBack (std::vector<BoardStep>& from, std::vector<BoardSt
     }
     if (target.boardUid != boardUid)
     {
-        moveParameter (preGainId, target.preGain);
-        moveParameter (masterId, target.master);
+        for (int i = 0; i < pluginParamIds().size(); ++i)
+            moveParameter (pluginParamIds()[i], target.plugin[(size_t) i]);
         presets.setCurrentPresetName (target.presetName);
         boardUid = target.boardUid;
     }
+    if (links.all() != target.links)
+        links.replaceAll (target.links);
     publishRow (BoardRow::fromPacked (target.row));
 }
 
@@ -1041,8 +1363,9 @@ std::unique_ptr<juce::XmlElement> PedalProcessor::createStateXml()
     swapBypassIds (*xml);
 
     // Never keep a stale chain element (we always write a fresh one).
-    while (auto* old = xml->getChildByName (chainTag))
-        xml->removeChildElement (old, true);
+    for (const auto* tag : { chainTag, modulationTag })
+        while (auto* old = xml->getChildByName (tag))
+            xml->removeChildElement (old, true);
 
     auto* chainXml = xml->createNewChildElement (chainTag);
     const auto& types = pe::getPedalTypes();
@@ -1077,6 +1400,17 @@ std::unique_ptr<juce::XmlElement> PedalProcessor::createStateXml()
                 pedalXml->setAttribute (positionsAttribute (k), (int) knobs[(size_t) k].rotaryNames.size());
     }
 
+    if (const auto all = links.all(); ! all.empty())
+    {
+        auto* linksXml = xml->createNewChildElement (modulationTag);
+        for (const auto& link : all)
+        {
+            auto* linkXml = linksXml->createNewChildElement (linkTag);
+            linkXml->setAttribute ("source", savedNameOfSource (link.source));
+            linkXml->setAttribute ("moves", savedNameOfTarget (link.target));
+            linkXml->setAttribute ("amount", link.amount);
+        }
+    }
     return xml;
 }
 
@@ -1141,14 +1475,28 @@ void PedalProcessor::applyStateXml (const juce::XmlElement& source)
         xml.removeChildElement (chainXml, true);
     }
 
-    // A board from before there was a Splitter says nothing about its controls: they go to their defaults.
+    // A board from before there was a Splitter, a limiter or an LFO says nothing about its controls: they go to their defaults.
+    auto newer = pluginParamIds();
     for (int c = 0; c < numSplitControls; ++c)
-        if (auto* param = apvts.getParameter (splitParamId (c)); xml.getChildByAttribute ("id", param->paramID) == nullptr)
+        newer.add (splitParamId (c));
+    for (const auto& id : newer)
+        if (auto* param = apvts.getParameter (id); xml.getChildByAttribute ("id", id) == nullptr)
         {
             auto* child = xml.createNewChildElement ("PARAM");
-            child->setAttribute ("id", param->paramID);
+            child->setAttribute ("id", id);
             child->setAttribute ("value", param->convertFrom0to1 (param->getDefaultValue()));
         }
+
+    std::vector<pe::ModLink> loadedLinks;
+    if (auto* linksXml = xml.getChildByName (modulationTag))
+    {
+        for (const auto* linkXml : linksXml->getChildWithTagNameIterator (linkTag))
+            for (int from = 0; from < pe::kNumModSources; ++from)
+                for (int target = 0; target < pe::ModTarget::count; ++target)
+                    if (linkXml->getStringAttribute ("source") == savedNameOfSource (from) && linkXml->getStringAttribute ("moves") == savedNameOfTarget (target))
+                        loadedLinks.push_back ({ from, target, (float) linkXml->getDoubleAttribute ("amount") });
+        xml.removeChildElement (linksXml, true);
+    }
 
     // Make the new pedals first, then empty the board so the audio thread never sees half of each.
     std::array<FreshPedal, pe::kMaxSlots> fresh;
@@ -1169,6 +1517,10 @@ void PedalProcessor::applyStateXml (const juce::XmlElement& source)
     splitUid = row.isSplit() ? ++lastUid : 0;
     boardUid = ++lastUid;
     publishRow (row);
+    links.clear();
+    for (const auto& link : loadedLinks)
+        if (isOnBoard (link.target) && std::isfinite (link.amount))
+            links.set (link.source, link.target, link.amount);
 }
 
 void PedalProcessor::getStateInformation (juce::MemoryBlock& destData)

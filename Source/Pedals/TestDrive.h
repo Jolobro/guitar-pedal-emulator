@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Pedal.h"
+#include "Ramp.h"
 
 #include <cmath>
+#include <utility>
 
 namespace pe
 {
@@ -25,12 +27,20 @@ public:
     void prepare (double newSampleRate, int, int) override
     {
         sampleRate = newSampleRate;
+        moving = false;
         drive.reset (sampleRate, 0.02);
         level.reset (sampleRate, 0.02);
         reset();
     }
 
     void reset() override { lowpassState.fill (0.0f); }
+
+    void setMoving (std::uint64_t knobs) override
+    {
+        if (const bool now = knobs != 0; std::exchange (moving, now) != now)
+            for (auto* ramp : { &drive, &level })
+                setRampLength (*ramp, sampleRate, moving ? 0.003 : 0.02);
+    }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -58,6 +68,7 @@ private:
     static float levelDb (float v) { return -30.0f + v * 36.0f; }          // -30 .. +6 dB
 
     double sampleRate = 44100.0;
+    bool moving = false;
     std::array<float, 2> lowpassState {};
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> drive, level;
 };

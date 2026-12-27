@@ -88,6 +88,7 @@ public:
             over->initProcessing ((size_t) maxBlockSize);
         }
         glide = glideFor (0.015, fs / chunk);
+        closely = glideFor (0.003, fs / chunk);
         for (auto& v : voices)
             v.prepare (fs);
         sides.prepare (sampleRate);
@@ -105,6 +106,7 @@ public:
     void setTempo (double b) override { bpm = b > 1.0 ? b : 120.0; }
     int latencySamples() const override { return latencyOf (over); }
     void setInLoop (bool inLoop) override { if (over != nullptr) over->setQuick (inLoop); }
+    void setMoving (std::uint64_t knobs) override { moving = knobs; }
     float light (int i) const override { return juce::isPositiveAndBelow (i, 4) ? lights[(size_t) i].load (std::memory_order_relaxed) : 0.0f; }
 
     void process (juce::dsp::AudioBlock<float> whole, const KnobValues& k) override
@@ -152,7 +154,7 @@ private:
         for (int start = 0; start < n; start += chunk)
         {
             for (size_t i = 0; i < used; ++i)
-                current[i] = fresh || stepped[i] ? (double) k[i] : current[i] + glide * (k[i] - current[i]);
+                current[i] = fresh || stepped[i] ? (double) k[i] : current[i] + ((moving >> i & 1u) != 0 ? closely : glide) * (k[i] - current[i]);
             for (int v = 0; v < (fresh ? Voice::copies : working); ++v)
             {
                 voices[(size_t) v].set (current, bpm);
@@ -190,7 +192,8 @@ private:
     int chans = 2;
     size_t used = 0;
     bool fresh = true;
-    double bpm = 120.0, glide = 0.1;
+    double bpm = 120.0, glide = 0.1, closely = 0.5;
+    std::uint64_t moving = 0;
     std::array<bool, kKnobsPerPedal> stepped {};
     std::array<double, kKnobsPerPedal> current {};
     std::array<std::atomic<float>, 4> lights {};

@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "UI/BoardComponent.h"
 #include "UI/LevelMeter.h"
+#include "UI/ModStrip.h"
 #include "UI/PanelFonts.h"
 #include "UI/PedalBrowser.h"
 #include "UI/PedalLookAndFeel.h"
@@ -32,9 +33,19 @@ public:
     /** Opens it to choose a pedal for this place in the row. */
     void startInsert (int index);
 
+    /** Makes just the board larger or smaller, with one point on it staying where it is. */
+    void zoomBoard (float factor, juce::Point<float> pointOnBoard);
+    /** How large the board is shown (1 = life-size, before the zoom of the whole interface). */
+    double getBoardScale() const { return fitBoard ? juce::jmin (1.0, getFittingScale()) : boardScale; }
+    /** Opens or closes the strip with the LFOs and the envelope follower. The window grows to make room for it. */
+    void setStripOpen (bool);
+    bool isStripOpen() const { return strip != nullptr && strip->isVisible(); }
+
     /** For tests. */
     pe::BoardComponent& getBoard() { return board; }
     pe::PedalBrowser* getBrowser() { return browser.get(); }
+    pe::ModStrip* getStrip() { return strip.get(); }
+    juce::Viewport& getViewport() { return viewport; }
     void refreshNow() { timerCallback(); }
 
 private:
@@ -63,6 +74,14 @@ private:
         const bool forward;
     };
 
+    /** A caption that is also a switch, with a lamp that shows it's on. */
+    class LampButton final : public juce::Button
+    {
+    public:
+        explicit LampButton (const juce::String& name) : Button (name) { setClickingTogglesState (true); }
+        void paintButton (juce::Graphics&, bool isMouseOver, bool isButtonDown) override;
+    };
+
     /** The picture that follows the mouse while a pedal is dragged out of the browser. */
     struct DragPicture final : public juce::Component
     {
@@ -80,6 +99,10 @@ private:
     void savePresetClicked();
     void deletePresetClicked();
     void updateBoardSize();
+    double getFittingScale() const;
+    juce::Point<int> getRoomOnScreen() const;
+    void rememberView();
+    void showBoardZoom();
     void makeBrowser();
     void pickPedal (int typeIndex);
     void dragPedal (int typeIndex, const juce::MouseEvent&, bool letGo);
@@ -92,23 +115,33 @@ private:
     Tooltips tooltips { &canvas, 600 };
 
     juce::ComboBox presetBox, zoomBox;
-    juce::TextButton saveButton { "Save" }, deleteButton { "Delete" }, fitButton { "Fit" }, browseButton { "Pedals" };
+    juce::TextButton saveButton { "Save" }, deleteButton { "Delete" }, fitButton { "Fit" }, browseButton { "Pedals" }, stripButton { "LFO / Env" };
     ArrowButton undoButton { "Undo", false }, redoButton { "Redo", true };
 
     juce::Slider preGainKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
     juce::Slider masterKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
-    juce::SliderParameterAttachment preGainAttachment, masterAttachment;
+    LampButton limiterButton { "LIMITER" };
+    juce::Slider thresholdKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+    juce::Slider makeUpKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+    juce::SliderParameterAttachment preGainAttachment, masterAttachment, thresholdAttachment, makeUpAttachment;
+    juce::ButtonParameterAttachment limiterAttachment;
     pe::LevelMeter inputMeter, outputMeter;
+    pe::ReductionMeter reductionMeter;
 
     juce::Viewport viewport;
     juce::Component boardHolder; // what scrolls: holds the board at whatever size it's shown
     pe::BoardComponent board;
     std::unique_ptr<pe::PedalBrowser> browser; // made the first time it's opened
+    std::unique_ptr<pe::ModStrip> strip;       // likewise
+    juce::TextButton boardZoomButton;          // shows how far the board is zoomed; a click goes back to life-size
     DragPicture dragPicture;
 
     double zoom = 1.0;
     juce::Point<int> windowAt100 { 1040, 520 }; // the window size the user wants, before zooming
     bool zooming = false, fitBoard = false;
+    double boardScale = 1.0;              // the board's own zoom, while it isn't fitted
+    int stripGrowth = 0;                  // how much taller the window became for the strip
+    juce::Point<int> dragFrom, viewFrom;  // where a drag of the board began, and what was in view then
 
     int swapIndex = -1;         // the pedal the browser is choosing a replacement for
     int insertIndex = -1;       // or the place it's choosing a new one for

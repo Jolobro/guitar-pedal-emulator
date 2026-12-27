@@ -255,6 +255,8 @@ void ThreeWaySwitch::paint (juce::Graphics& g)
 
 void ThreeWaySwitch::mouseDown (const juce::MouseEvent& e)
 {
+    if (openedModMenu (*this, e))
+        return;
     const bool sideways = (bool) getProperties().getWithDefault ("slideH", false) || (bool) getProperties().getWithDefault ("leverH", false);
     const bool leverOnly = (bool) getProperties().getWithDefault ("leverOnly", false);
     if (! sideways && ! leverOnly && e.position.x > 34.0f)
@@ -290,9 +292,11 @@ LitPushButton::LitPushButton (juce::RangedAudioParameter& p, bool withHalf, juce
 
 void LitPushButton::set (float v) { attachment.setValueAsCompleteGesture (v); }
 
-void LitPushButton::mouseDown (const juce::MouseEvent&)
+void LitPushButton::mouseDown (const juce::MouseEvent& e)
 {
-    wasHeld = false;
+    wasHeld = openedModMenu (*this, e); // (then letting go does nothing)
+    if (wasHeld)
+        return;
     if (hasHalf)
         startTimer (600);
     repaint();
@@ -432,6 +436,8 @@ void RotarySwitch::step (int delta)
 
 void RotarySwitch::mouseDown (const juce::MouseEvent& e)
 {
+    if (openedModMenu (*this, e))
+        return;
     if (const auto gap = (float) getProperties().getWithDefault ("buttonGap", 0.0f); gap > 0.0f)
     {
         const auto picked = juce::jlimit (0, count() - 1, (int) (e.position.x / gap));
@@ -442,8 +448,13 @@ void RotarySwitch::mouseDown (const juce::MouseEvent& e)
     step (e.position.x >= (float) getWidth() * 0.5f ? 1 : -1);
 }
 
-void RotarySwitch::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void RotarySwitch::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (! e.mods.isCommandDown())
+    {
+        juce::Component::mouseWheelMove (e, wheel); // on to the board, which zooms
+        return;
+    }
     wheelAccumulator += wheel.deltaY;
     if (std::abs (wheelAccumulator) >= 0.12f)
     {
@@ -520,26 +531,32 @@ void ExpressionTreadle::paint (juce::Graphics& g)
     const auto scale = juce::Rectangle<float> (b.getX() + 7.0f, b.getY() + b.getHeight() * 0.12f, 4.0f, b.getHeight() * 0.76f);
     g.setColour (juce::Colours::white.withAlpha (isMouseOverOrDragging() ? 0.22f : 0.12f));
     g.fillRoundedRectangle (scale, 2.0f);
-    const auto y = scale.getBottom() - v * scale.getHeight();
+    const auto y = heightAt (v, getLocalBounds().toFloat());
     g.setColour (juce::Colour (0xffff4a3a).withAlpha (0.9f));
     g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 4.0f).withCentre ({ scale.getCentreX(), y }), 2.0f);
 }
 
-void ExpressionTreadle::mouseDown (const juce::MouseEvent&)
+void ExpressionTreadle::mouseDown (const juce::MouseEvent& e)
 {
+    isMenu = openedModMenu (*this, e);
+    if (isMenu)
+        return;
     dragStart = value;
     attachment.beginGesture();
 }
 
 void ExpressionTreadle::mouseDrag (const juce::MouseEvent& e)
 {
+    if (isMenu)
+        return;
     const auto travel = juce::jmax (40.0f, (float) getHeight() * 0.7f);
     attachment.setValueAsPartOfGesture (juce::jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / travel));
 }
 
 void ExpressionTreadle::mouseUp (const juce::MouseEvent&)
 {
-    attachment.endGesture();
+    if (! isMenu)
+        attachment.endGesture();
 }
 
 void ExpressionTreadle::mouseDoubleClick (const juce::MouseEvent&)
@@ -547,8 +564,13 @@ void ExpressionTreadle::mouseDoubleClick (const juce::MouseEvent&)
     attachment.setValueAsCompleteGesture (0.0f);
 }
 
-void ExpressionTreadle::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void ExpressionTreadle::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (! e.mods.isCommandDown())
+    {
+        juce::Component::mouseWheelMove (e, wheel);
+        return;
+    }
     attachment.setValueAsCompleteGesture (juce::jlimit (0.0f, 1.0f, value + wheel.deltaY * 0.25f));
 }
 
@@ -629,6 +651,8 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
 {
     removeButton.setTooltip ("Remove pedal");
     removeButton.onClick = [this] { processor.removePedalAt (getIndex()); };
+    panel = std::make_unique<PanelPicture> ([this] (juce::Graphics& g) { paintPanel (g); });
+    addAndMakeVisible (*panel);
     if (design != nullptr && design->face)
     {
         face = design->face (processor, slot);
@@ -661,6 +685,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                                                                  design->expressionPlate, design->expressionLogo);
             knob->treadle->setTooltip (tip);
             knob->treadle->getProperties().set ("ribs", design->expressionRibs);
+            setModTarget (*knob->treadle, ModTarget::knob (slot, k));
             addAndMakeVisible (*knob->treadle);
             knobs.push_back (std::move (knob));
             continue;
@@ -683,7 +708,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                                                                               {
                                                                                   raw->value = v;
                                                                                   raw->button.setToggleState (v >= 0.25f, juce::dontSendNotification);
-                                                                                  repaint();
+                                                                                  refreshLed (*raw);
                                                                               });
                 raw->momentary->sendInitialUpdate();
                 raw->button.onStateChange = [this, raw]
@@ -710,7 +735,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                         else
                             raw->momentary->setValueAsCompleteGesture (raw->value >= 0.25f ? 0.0f : 0.5f);
                     }
-                    repaint();
+                    refreshLed (*raw);
                 };
             }
             else if (info.knobs[(size_t) k].isMomentary)
@@ -719,7 +744,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 auto* raw = fs.get();
                 raw->button.setClickingTogglesState (false);
                 raw->momentary = std::make_unique<juce::ParameterAttachment> (*param, [this, raw] (float v)
-                                                                              { raw->button.setToggleState (v >= 0.5f, juce::dontSendNotification); repaint(); });
+                                                                              { raw->button.setToggleState (v >= 0.5f, juce::dontSendNotification); refreshLed (*raw); });
                 raw->momentary->sendInitialUpdate();
                 raw->button.onStateChange = [this, raw]
                 {
@@ -729,14 +754,15 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                         raw->down = isDown;
                         raw->momentary->setValueAsCompleteGesture (isDown ? 1.0f : 0.0f);
                     }
-                    repaint();
+                    refreshLed (*raw);
                 };
             }
             else
             {
                 fs->attachment = std::make_unique<juce::ButtonParameterAttachment> (*param, fs->button);
-                fs->button.onStateChange = [this] { repaint(); };
+                fs->button.onStateChange = [this, raw = fs.get()] { refreshLed (*raw); };
             }
+            setModTarget (fs->button, ModTarget::knob (slot, k));
             addAndMakeVisible (fs->button);
             extraFootswitches.push_back (std::move (fs));
             continue;
@@ -748,6 +774,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
             {
                 knob->lit = std::make_unique<LitPushButton> (*param, info.knobs[(size_t) k].isThreeWay, button->lit, button->halfLit);
                 knob->lit->setTooltip (knob->label); // short, with its state added
+                setModTarget (*knob->lit, ModTarget::knob (slot, k));
                 addAndMakeVisible (*knob->lit);
                 knobs.push_back (std::move (knob));
                 continue;
@@ -787,6 +814,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 if (design->buttonRowControl == k)
                     knob->rotary->getProperties().set ("buttonGap", design->buttonGap);
             }
+            setModTarget (*knob->rotary, ModTarget::knob (slot, k));
             addAndMakeVisible (*knob->rotary);
             knobs.push_back (std::move (knob));
             continue;
@@ -801,6 +829,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 knob->threeWay->getProperties().set ("leverOnly", true);
             if (design != nullptr && design->switchLeversHorizontal)
                 knob->threeWay->getProperties().set ("leverH", true);
+            setModTarget (*knob->threeWay, ModTarget::knob (slot, k));
             addAndMakeVisible (*knob->threeWay);
             knobs.push_back (std::move (knob));
             continue;
@@ -826,6 +855,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 knob->toggle->getProperties().set ("sleeve", (juce::int64) design->switchSleeve.getARGB());
             }
             knob->toggleAttachment = std::make_unique<juce::ButtonParameterAttachment> (*param, *knob->toggle);
+            setModTarget (*knob->toggle, ModTarget::knob (slot, k));
             addAndMakeVisible (*knob->toggle);
             knobs.push_back (std::move (knob));
             continue;
@@ -902,6 +932,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
             const auto pointer = (size_t) k < design->pointerColours.size() ? design->pointerColours[(size_t) k] : juce::Colour (0xfff4f4f0);
             knob->slider.getProperties().set ("pointerColour", (juce::int64) pointer.getARGB());
         }
+        setModTarget (knob->slider, ModTarget::knob (slot, k));
         addAndMakeVisible (knob->slider);
 
         knobs.push_back (std::move (knob));
@@ -909,7 +940,8 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
 
     footswitchAttachment = std::make_unique<juce::ButtonParameterAttachment> (
         *processor.apvts.getParameter (PedalProcessor::bypassParamId (slot)), footswitch);
-    footswitch.onStateChange = [this] { repaint (ledBounds().expanded (12.0f).toNearestInt()); };
+    footswitch.onStateChange = [this] { panel->refresh (ledBounds().expanded (12.0f).toNearestInt()); };
+    setModTarget (footswitch, ModTarget::onOff (slot));
     addAndMakeVisible (footswitch);
 
     if (design != nullptr && ! design->lamps.empty())
@@ -1035,8 +1067,20 @@ void PedalComponent::lookAndFeelChanged()
             k->slider.resized();
 }
 
+/** The light over an extra stomp switch has changed. */
+void PedalComponent::refreshLed (const ExtraFootswitch& fs)
+{
+    auto led = design != nullptr ? designLed (designCentre (fs.index)) : juce::Rectangle<float>();
+    for (int i = 0; design == nullptr && i < (int) extraFootswitches.size(); ++i)
+        if (extraFootswitches[(size_t) i].get() == &fs)
+            led = extraLedBounds (i + 1);
+    panel->refresh (led.expanded (12.0f).toNearestInt());
+}
+
 void PedalComponent::resized()
 {
+    if (panel != nullptr)
+        panel->setBounds (getLocalBounds());
     if (design != nullptr)
     {
         layoutDesign();
@@ -1063,7 +1107,7 @@ void PedalComponent::resized()
     removeButton.setBounds (getWidth() - 22, 4, 18, 18);
 }
 
-void PedalComponent::paint (juce::Graphics& g)
+void PedalComponent::paintPanel (juce::Graphics& g)
 {
     if (design != nullptr)
     {

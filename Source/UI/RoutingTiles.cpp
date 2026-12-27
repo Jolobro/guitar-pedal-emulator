@@ -47,6 +47,7 @@ void RoutingTile::setUp (Dial& dial, int control, juce::Colour pointer, const ju
     dial.slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     dial.slider.setPopupDisplayEnabled (true, true, nullptr);
     dial.slider.setTooltip (help);
+    setModTarget (dial.slider, ModTarget::split (control));
     addAndMakeVisible (dial.slider);
 }
 
@@ -57,6 +58,7 @@ void RoutingTile::setUp (ToggleSwitch& toggle, std::unique_ptr<juce::ButtonParam
     toggle.getProperties().set ("onText", on);
     toggle.getProperties().set ("slideH", true); // the tile prints the two positions itself
     toggle.setTooltip (help);
+    setModTarget (toggle, ModTarget::split (control));
     attachment = std::make_unique<juce::ButtonParameterAttachment> (*processor.apvts.getParameter (PedalProcessor::splitParamId (control)), toggle);
     toggle.onStateChange = [this] { repaint(); };
     addAndMakeVisible (toggle);

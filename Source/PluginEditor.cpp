@@ -8,7 +8,9 @@ constexpr int zoomPercents[] = { 100, 110, 125, 150, 175, 200 };
 constexpr const char* zoomSetting = "zoomPercent";
 constexpr const char* fitSetting = "fitBoard";
 constexpr const char* browserSetting = "browserOpen";
+constexpr const char* stripSetting = "modStripOpen";
 constexpr int minWidth = 800, minHeight = 460, maxWidth = 2400, maxHeight = 900; // at 100%
+constexpr double smallestBoard = 0.5, largestBoard = 3.0;                        // (smaller still if that's what it takes to show all of it)
 } // namespace
 
 PedalEditor::PedalEditor (PedalProcessor& p)
@@ -16,18 +18,22 @@ PedalEditor::PedalEditor (PedalProcessor& p)
       pedalProcessor (p),
       preGainAttachment (*p.apvts.getParameter (PedalProcessor::preGainId), preGainKnob),
       masterAttachment (*p.apvts.getParameter (PedalProcessor::masterId), masterKnob),
+      thresholdAttachment (*p.apvts.getParameter (PedalProcessor::limiterParamId (PedalProcessor::limiterThreshold)), thresholdKnob),
+      makeUpAttachment (*p.apvts.getParameter (PedalProcessor::limiterParamId (PedalProcessor::limiterMakeUp)), makeUpKnob),
+      limiterAttachment (*p.apvts.getParameter (PedalProcessor::limiterParamId (PedalProcessor::limiterOn)), limiterButton),
       inputMeter ([&p] { return p.takeInputPeak(); }, true),
       outputMeter ([&p] { return p.takeOutputPeak(); }, false),
+      reductionMeter ([&p] { return p.takeLimiterReduction(); }),
       board (p)
 {
     setLookAndFeel (&lookAndFeel);
     canvas.onPaint = [this] (juce::Graphics& g) { paintCanvas (g); };
     addAndMakeVisible (canvas);
 
-    for (auto* knob : { &preGainKnob, &masterKnob })
+    for (auto* knob : { &preGainKnob, &masterKnob, &thresholdKnob, &makeUpKnob })
     {
         knob->getProperties().set ("masterKnob", true);
-        knob->setTextBoxStyle (juce::Slider::TextBoxBelow, true, 72, 16);
+        knob->setTextBoxStyle (juce::Slider::TextBoxBelow, true, 68, 16);
         knob->setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
         canvas.addAndMakeVisible (*knob);
     }
@@ -37,6 +43,22 @@ PedalEditor::PedalEditor (PedalProcessor& p)
     masterKnob.setTooltip ("Master Volume: level coming out of the board");
     canvas.addAndMakeVisible (inputMeter);
     canvas.addAndMakeVisible (outputMeter);
+
+    thresholdKnob.setDoubleClickReturnValue (true, -6.0);
+    makeUpKnob.setDoubleClickReturnValue (true, 0.0);
+    thresholdKnob.setTooltip ("Threshold: the level where the limiter kicks in. It keeps anything louder down to this.");
+    makeUpKnob.setTooltip ("Make-up gain: turns the limited sound up again. The mark on the OUT meter shows the loudest it can get.");
+    limiterButton.setTooltip ("Limiter: on or off. It comes last, after the Master Volume, and holds the peaks down so the plugin never gets louder than you want.");
+    limiterButton.onStateChange = [this]
+    {
+        for (auto* knob : { &thresholdKnob, &makeUpKnob })
+            knob->setAlpha (limiterButton.getToggleState() ? 1.0f : 0.5f);
+        canvas.repaint (0, 0, canvas.getWidth(), topBarHeight);
+    };
+    limiterButton.onStateChange();
+    canvas.addAndMakeVisible (limiterButton);
+    canvas.addAndMakeVisible (reductionMeter);
+    outputMeter.setMark ([this] { return limiterButton.getToggleState() ? (float) (thresholdKnob.getValue() + makeUpKnob.getValue()) : 200.0f; });
 
     presetBox.setTextWhenNothingSelected ("No Preset");
     presetBox.onChange = [this] { presetChosen(); };
@@ -60,7 +82,7 @@ PedalEditor::PedalEditor (PedalProcessor& p)
     canvas.addAndMakeVisible (undoButton);
     canvas.addAndMakeVisible (redoButton);
 
-    for (auto* button : { &fitButton, &browseButton })
+    for (auto* button : { &fitButton, &browseButton, &stripButton })
     {
         button->setColour (juce::TextButton::buttonOnColourId, accent);
         button->setColour (juce::TextButton::textColourOnId, juce::Colour (0xff17181a));
@@ -81,12 +103,34 @@ PedalEditor::PedalEditor (PedalProcessor& p)
         pe::uiSettings().saveIfNeeded();
     };
 
+    stripButton.setTooltip ("LFOs and the envelope follower: let them move the knobs and switches of your pedals");
+    stripButton.onClick = [this]
+    {
+        setStripOpen (! isStripOpen());
+        pe::uiSettings().setValue (stripSetting, isStripOpen());
+        pe::uiSettings().saveIfNeeded();
+    };
+    board.getModulation().onLinkedFromMenu = [this] { setStripOpen (true); };
+
+    board.onZoom = [this] (float factor, juce::Point<float> where) { zoomBoard (factor, where); };
+    board.onMove = [this] (juce::Point<float> by) { viewport.setViewPosition (viewport.getViewPosition() - (by / (float) zoom).roundToInt()); };
+    board.onDragBoard = [this] (const juce::MouseEvent& e, bool starting)
+    {
+        const auto now = e.getEventRelativeTo (&viewport).getPosition();
+        if (starting)
+        {
+            dragFrom = now;
+            viewFrom = viewport.getViewPosition();
+        }
+        else
+            viewport.setViewPosition (viewFrom - (now - dragFrom));
+    };
     board.onBrowse = [this] { setBrowserOpen (true); };
     board.onBrowseFor = [this] (int index) { startInsert (index); };
     board.onSwapRequested = [this] (int index) { startSwap (index); };
     board.onZoomIn = [this] (int index)
     {
-        if (fitBoard)
+        if (getBoardScale() < 0.99)
         {
             setFitBoard (false);
             reveal (index);
@@ -96,6 +140,9 @@ PedalEditor::PedalEditor (PedalProcessor& p)
     viewport.setViewedComponent (&boardHolder, false);
     viewport.setScrollBarThickness (8);
     canvas.addAndMakeVisible (viewport);
+    boardZoomButton.setTooltip ("The board's zoom. Scroll up or down over the board to change it, scroll sideways or drag the board to move around. With the command key held, scrolling turns the knob under the mouse. Click here to go back to 100%.");
+    boardZoomButton.onClick = [this] { zoomBoard ((float) (1.0 / getBoardScale()), board.getLocalPoint (&viewport, viewport.getLocalBounds().toFloat().getCentre())); };
+    canvas.addChildComponent (boardZoomButton);
     dragPicture.setInterceptsMouseClicks (false, false);
     canvas.addChildComponent (dragPicture);
     addMouseListener (this, true); // see mouseDown()
@@ -109,12 +156,23 @@ PedalEditor::PedalEditor (PedalProcessor& p)
     setFitBoard (pe::uiSettings().getBoolValue (fitSetting, false));
     if (pe::uiSettings().getBoolValue (browserSetting, false))
         setBrowserOpen (true);
+    if (pe::uiSettings().getBoolValue (stripSetting, false))
+        setStripOpen (true);
+    if (const auto view = pedalProcessor.boardView; view.zoomed) // as it was when this window was closed
+    {
+        fitBoard = false;
+        fitButton.setToggleState (false, juce::dontSendNotification);
+        boardScale = view.scale;
+        updateBoardSize();
+        viewport.setViewPosition (view.position);
+    }
 
     startTimerHz (20);
 }
 
 PedalEditor::~PedalEditor()
 {
+    rememberView();
     removeMouseListener (this);
     setLookAndFeel (nullptr);
 }
@@ -132,20 +190,46 @@ void PedalEditor::setZoom (double newZoom)
     zoom = juce::jlimit (zoomPercents[0] / 100.0, *std::prev (std::end (zoomPercents)) / 100.0, newZoom);
     zoomBox.setSelectedId (juce::roundToInt (zoom * 100.0), juce::dontSendNotification);
 
-    // leave room on the screen for the host's own title bar and header
-    auto screen = juce::Rectangle<int> (0, 0, 1280, 800);
-    const auto& displays = juce::Desktop::getInstance().getDisplays();
-    if (const auto* display = isShowing() ? displays.getDisplayForRect (getScreenBounds()) : displays.getPrimaryDisplay())
-        screen = display->userArea;
-    const int roomW = juce::jmax (minWidth, screen.getWidth() - 20), roomH = juce::jmax (minHeight, screen.getHeight() - 110);
-
+    const auto [roomW, roomH] = getRoomOnScreen();
+    const auto lowest = minHeight + (isStripOpen() ? 140 : 0); // (so that something of the board still shows above the strip)
     auto scaled = [this] (int size) { return juce::roundToInt (size * zoom); };
     const juce::ScopedValueSetter<bool> guard (zooming, true);
-    setResizeLimits (juce::jmin (scaled (minWidth), roomW), juce::jmin (scaled (minHeight), roomH), scaled (maxWidth), scaled (maxHeight));
+    setResizeLimits (juce::jmin (scaled (minWidth), roomW), juce::jmin (scaled (lowest), roomH), scaled (maxWidth), scaled (maxHeight));
     // at 100% the window keeps whatever size it was given, even one too big for this screen
     setSize (zoom > 1.0 ? juce::jmin (scaled (windowAt100.x), roomW) : windowAt100.x,
              zoom > 1.0 ? juce::jmin (scaled (windowAt100.y), roomH) : windowAt100.y);
     layoutCanvas(); // the window may already have had that size
+}
+
+/** The largest the window can be, leaving room for the host's own title bar and header. */
+juce::Point<int> PedalEditor::getRoomOnScreen() const
+{
+    auto screen = juce::Rectangle<int> (0, 0, 1280, 800);
+    const auto& displays = juce::Desktop::getInstance().getDisplays();
+    if (const auto* display = isShowing() ? displays.getDisplayForRect (getScreenBounds()) : displays.getPrimaryDisplay())
+        screen = display->userArea;
+    return { juce::jmax (minWidth, screen.getWidth() - 20), juce::jmax (minHeight, screen.getHeight() - 110) };
+}
+
+void PedalEditor::setStripOpen (bool open)
+{
+    if (open == isStripOpen())
+        return;
+    if (strip == nullptr)
+    {
+        strip = std::make_unique<pe::ModStrip> (board.getModulation());
+        canvas.addChildComponent (*strip);
+    }
+    strip->setVisible (open);
+    stripButton.setToggleState (open, juce::dontSendNotification);
+    board.getModulation().setShown (open);
+    if (! open)
+        board.getModulation().setMapping (-1);
+    // the window grows by as much as the screen has room for, and shrinks by that again
+    if (open)
+        stripGrowth = juce::jlimit (0, pe::ModStrip::height, juce::jmin (maxHeight, (int) (getRoomOnScreen().y / zoom)) - windowAt100.y);
+    windowAt100.y = juce::jmax (minHeight, windowAt100.y + (open ? stripGrowth : -stripGrowth));
+    setZoom (zoom);
 }
 
 void PedalEditor::zoomChosen()
@@ -173,21 +257,27 @@ void PedalEditor::paintCanvas (juce::Graphics& g)
     g.setColour (pe::Palette::topBarEdge);
     g.drawHorizontalLine (bar.getBottom() - 1, 0.0f, (float) width);
 
-    // Title (kept clear of the controls in a narrow window)
-    const auto titleWidth = presetBox.getX() - 34;
-    g.setColour (pe::Palette::text);
-    g.setFont (juce::Font (juce::FontOptions (20.0f, juce::Font::bold)));
-    g.drawFittedText ("PEDAL EMULATOR", 20, 14, juce::jmin (260, titleWidth), 26, juce::Justification::centredLeft, 1, 0.8f);
-    g.setColour (pe::Palette::dimText);
-    g.setFont (juce::Font (juce::FontOptions (12.0f)));
-    g.drawFittedText ("Drag pedals to reorder. Signal flows left to right.", 20, 41, juce::jmin (320, titleWidth), 30, juce::Justification::topLeft, 2, 1.0f);
+    // Title (kept clear of the controls, and left out of a narrow window)
+    if (const auto titleWidth = presetBox.getX() - 34; titleWidth >= 130)
+    {
+        g.setColour (pe::Palette::text);
+        g.setFont (juce::Font (juce::FontOptions (20.0f, juce::Font::bold)));
+        g.drawFittedText ("PEDAL EMULATOR", 20, 14, juce::jmin (260, titleWidth), 26, juce::Justification::centredLeft, 1, 0.7f);
+        g.setColour (pe::Palette::dimText);
+        g.setFont (juce::Font (juce::FontOptions (12.0f)));
+        g.drawFittedText ("Drag pedals to reorder. Scroll over the board to zoom.", 20, 41, juce::jmin (320, titleWidth), 30, juce::Justification::topLeft, 2, 1.0f);
+    }
 
-    // Knob captions
-    g.setColour (pe::Palette::text);
+    // Knob captions (the limiter's button is one too)
     g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
-    for (auto* knob : { &preGainKnob, &masterKnob })
-        g.drawText (knob == &preGainKnob ? "PRE-GAIN" : "MASTER", knob->getX() - 20, 4, knob->getWidth() + 40, 14,
-                    juce::Justification::centred);
+    const auto caption = [&g] (const juce::Slider& knob, const juce::String& text)
+    {
+        g.setColour (pe::Palette::text.withMultipliedAlpha (knob.getAlpha()));
+        g.drawText (text, knob.getX() - 10, 4, knob.getWidth() + 20, 14, juce::Justification::centred);
+    };
+    caption (preGainKnob, "PRE-GAIN");
+    caption (masterKnob, "MASTER");
+    caption (makeUpKnob, "MAKE-UP");
 
     g.setColour (accent.withAlpha (0.9f));
     g.fillRect (0, topBarHeight - 2, width, 2);
@@ -208,15 +298,22 @@ void PedalEditor::layoutCanvas()
     auto bounds = canvas.getLocalBounds();
     auto bar = bounds.removeFromTop (topBarHeight).withTrimmedRight (6);
 
-    // in the order the signal takes: into the board, and out of it
-    outputMeter.setBounds (bar.removeFromRight (28).withTrimmedTop (5).withTrimmedBottom (7));
-    masterKnob.setBounds (bar.removeFromRight (80).withTrimmedTop (16).withTrimmedBottom (4));
-    preGainKnob.setBounds (bar.removeFromRight (80).withTrimmedTop (16).withTrimmedBottom (4));
-    inputMeter.setBounds (bar.removeFromRight (72).withTrimmedTop (5).withTrimmedBottom (7));
+    // in the order the signal takes: into the board, out of it, and through the limiter
+    const auto meter = [&bar] (int width) { return bar.removeFromRight (width).withTrimmedTop (5).withTrimmedBottom (7); };
+    const auto knob = [&bar] (int width) { return bar.removeFromRight (width).withTrimmedTop (16).withTrimmedBottom (4); };
+    outputMeter.setBounds (meter (30));
+    reductionMeter.setBounds (meter (20));
+    makeUpKnob.setBounds (knob (74));
+    thresholdKnob.setBounds (knob (74));
+    limiterButton.setBounds (thresholdKnob.getX() + 1, 3, thresholdKnob.getWidth() - 2, 16);
+    bar.removeFromRight (6);
+    masterKnob.setBounds (knob (76));
+    preGainKnob.setBounds (knob (76));
+    inputMeter.setBounds (meter (72));
     bar.removeFromRight (10);
 
-    // two rows of controls: presets, then the view
-    const auto controlsWidth = juce::jlimit (300, 392, bar.getWidth() - 250); // leaving room for the title
+    // two rows of controls: presets, then the view. The title gets what's left, if that's enough for it.
+    const auto controlsWidth = bar.getWidth() >= 470 ? juce::jlimit (300, 392, bar.getWidth() - 210) : juce::jmin (392, bar.getWidth() - 12);
     auto controls = bar.removeFromRight (controlsWidth).withSizeKeepingCentre (controlsWidth, 62);
     auto row = controls.removeFromTop (28);
     deleteButton.setBounds (row.removeFromRight (60));
@@ -227,52 +324,89 @@ void PedalEditor::layoutCanvas()
 
     controls.removeFromTop (6);
     row = controls.removeFromTop (28);
-    undoButton.setBounds (row.removeFromLeft (32));
+    const bool tight = controlsWidth < 350;
+    undoButton.setBounds (row.removeFromLeft (tight ? 28 : 30));
     row.removeFromLeft (4);
-    redoButton.setBounds (row.removeFromLeft (32));
-    row.removeFromLeft (12);
-    fitButton.setBounds (row.removeFromLeft (44));
-    row.removeFromLeft (6);
-    zoomBox.setBounds (row.removeFromLeft (74));
-    row.removeFromLeft (12);
-    browseButton.setBounds (row);
+    redoButton.setBounds (row.removeFromLeft (tight ? 28 : 30));
+    row.removeFromLeft (tight ? 6 : 10);
+    fitButton.setBounds (row.removeFromLeft (tight ? 36 : 40));
+    row.removeFromLeft (4);
+    zoomBox.setBounds (row.removeFromLeft (tight ? 66 : 72));
+    row.removeFromLeft (tight ? 6 : 10);
+    browseButton.setBounds (row.removeFromLeft ((row.getWidth() - 4) * 45 / 100));
+    row.removeFromLeft (4);
+    stripButton.setBounds (row);
+    stripButton.setButtonText (tight ? "LFOs" : "LFO / Env");
 
+    if (isStripOpen())
+        strip->setBounds (bounds.removeFromBottom (pe::ModStrip::height));
     if (isBrowserOpen())
         browser->setBounds (bounds.removeFromRight (pe::PedalBrowser::width));
     viewport.setBounds (bounds);
     updateBoardSize();
 }
 
+/** Of the board's own zoom: at which all of it shows. */
+double PedalEditor::getFittingScale() const
+{
+    return juce::jmin (viewport.getWidth() / (double) board.getRequiredWidth(), viewport.getHeight() / (double) board.getRequiredHeight());
+}
+
 void PedalEditor::updateBoardSize()
 {
-    const auto needW = board.getRequiredWidth(), needH = board.getRequiredHeight();
-    auto width = 0, height = 0;
-    auto scale = 1.0;
-    if (fitBoard)
-    {
-        // smaller until it all shows, but never larger than life
-        scale = juce::jmin (1.0, viewport.getWidth() / (double) needW, viewport.getHeight() / (double) needH);
-        width = juce::jmax (needW, (int) (viewport.getWidth() / scale));
-        height = juce::jmax (needH, (int) (viewport.getHeight() / scale));
-    }
-    else
-    {
-        // fill the window; scroll sideways for a long board, and up and down when a pedal is taller than the window
-        const auto bar = viewport.getScrollBarThickness();
-        const bool tall = needH > viewport.getHeight() - (needW > viewport.getWidth() ? bar : 0);
-        const bool wide = needW > viewport.getWidth() - (tall ? bar : 0);
-        width = juce::jmax (viewport.getWidth() - (tall ? bar : 0), needW);
-        height = juce::jmax (viewport.getHeight() - (wide ? bar : 0), needH);
-    }
+    // as large as it's shown; fitted, it's smaller until it all shows, but never larger than life
+    const auto scale = getBoardScale();
+    const auto needW = (int) std::ceil (board.getRequiredWidth() * scale - 0.01), needH = (int) std::ceil (board.getRequiredHeight() * scale - 0.01);
+    // it fills the window; scroll sideways for a long board, and up and down when a pedal is taller than the window
+    const auto bar = fitBoard ? 0 : viewport.getScrollBarThickness();
+    const bool tall = needH > viewport.getHeight() - (needW > viewport.getWidth() ? bar : 0);
+    const bool wide = needW > viewport.getWidth() - (tall ? bar : 0);
+    const auto width = juce::jmax (viewport.getWidth() - (tall ? bar : 0), needW), height = juce::jmax (viewport.getHeight() - (wide ? bar : 0), needH);
     viewport.setScrollBarsShown (! fitBoard, ! fitBoard);
     board.setTransform (juce::AffineTransform::scale ((float) scale));
-    board.setBounds (0, 0, width, height);
-    boardHolder.setSize ((int) (width * scale), (int) (height * scale));
+    board.setBounds (0, 0, (int) std::ceil (width / scale - 0.01), (int) std::ceil (height / scale - 0.01));
+    boardHolder.setSize (width, height);
+    showBoardZoom();
+}
+
+void PedalEditor::zoomBoard (float factor, juce::Point<float> pointOnBoard)
+{
+    const auto now = getBoardScale();
+    auto next = juce::jlimit (juce::jmin (smallestBoard, getFittingScale()), largestBoard, now * (double) factor);
+    if ((now < 1.0 && next > 1.0) || (now > 1.0 && next < 1.0) || std::abs (next - 1.0) < 0.003)
+        next = 1.0; // it doesn't pass life-size without stopping there
+    if (juce::exactlyEqual (next, now))
+        return;
+
+    // measured from the first pedal, because the board around them grows and shrinks
+    const auto inView = viewport.getLocalPoint (&board, pointOnBoard);
+    const auto fromOrigin = pointOnBoard - board.getOrigin().toFloat();
+    board.beginZoomStep();
+    fitBoard = false; // (not the preference: the next window opens fitted again if that's how the user likes it)
+    fitButton.setToggleState (false, juce::dontSendNotification);
+    boardScale = next;
+    updateBoardSize();
+    viewport.setViewPosition (((board.getOrigin().toFloat() + fromOrigin) * (float) next - inView).roundToInt());
+}
+
+void PedalEditor::showBoardZoom()
+{
+    const auto percent = juce::roundToInt (getBoardScale() * 100.0);
+    boardZoomButton.setButtonText (juce::String (percent) + "%");
+    boardZoomButton.setVisible (! fitBoard && percent != 100);
+    boardZoomButton.setBounds (viewport.getX() + 10, viewport.getBottom() - 44, 58, 26);
+}
+
+/** For when this window is opened again. */
+void PedalEditor::rememberView()
+{
+    pedalProcessor.boardView = { ! fitBoard && std::abs (boardScale - 1.0) > 1.0e-6, boardScale, viewport.getViewPosition() };
 }
 
 void PedalEditor::setFitBoard (bool shouldFit)
 {
     fitBoard = shouldFit;
+    boardScale = 1.0;
     fitButton.setToggleState (fitBoard, juce::dontSendNotification);
     updateBoardSize();
 }
@@ -281,8 +415,8 @@ void PedalEditor::reveal (int index)
 {
     if (fitBoard || ! juce::isPositiveAndBelow (index, board.getItems().size()))
         return;
-    const auto item = board.getItems()[index]->getBounds();
-    viewport.setViewPosition (item.getCentreX() - viewport.getMaximumVisibleWidth() / 2, viewport.getViewPositionY());
+    const auto middle = juce::roundToInt (board.getItems()[index]->getBounds().getCentreX() * getBoardScale());
+    viewport.setViewPosition (middle - viewport.getMaximumVisibleWidth() / 2, viewport.getViewPositionY());
 }
 
 //==============================================================================
@@ -421,6 +555,27 @@ void PedalEditor::DragPicture::paint (juce::Graphics& g)
 {
     g.setOpacity (0.85f);
     g.drawImage (image, getLocalBounds().toFloat(), juce::RectanglePlacement::centred);
+}
+
+void PedalEditor::LampButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)
+{
+    const auto b = getLocalBounds().toFloat().reduced (0.5f);
+    const bool on = getToggleState();
+    g.setColour (pe::Palette::control.brighter (isButtonDown ? 0.25f : isMouseOver ? 0.12f : 0.0f));
+    g.fillRoundedRectangle (b, b.getHeight() * 0.5f);
+    g.setColour (on ? accent : pe::Palette::controlEdge);
+    g.drawRoundedRectangle (b, b.getHeight() * 0.5f, 1.0f);
+    const auto lamp = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ b.getX() + 9.0f, b.getCentreY() });
+    if (on)
+    {
+        g.setColour (accent.withAlpha (0.35f));
+        g.fillEllipse (lamp.expanded (2.5f));
+    }
+    g.setColour (on ? accent : juce::Colour (0xff4a3a1c));
+    g.fillEllipse (lamp);
+    g.setColour (pe::Palette::text.withAlpha (on ? 1.0f : 0.75f));
+    g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
+    g.drawText (getName(), b.withTrimmedLeft (13.0f).withTrimmedRight (2.0f), juce::Justification::centred);
 }
 
 void PedalEditor::ArrowButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)

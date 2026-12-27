@@ -51,7 +51,7 @@ void PedalLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
         value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
         g.setColour (juce::Colour (0xff0b0b0c));
         g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (Palette::accent);
+        g.setColour (juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("arcColour", (juce::int64) Palette::accent.getARGB())));
         g.strokePath (value, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         const auto knobR = radius - 8.0f;

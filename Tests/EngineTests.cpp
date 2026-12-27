@@ -1916,6 +1916,7 @@ static void opAmpRailTests()
 
 #include "BoardTests.inc"
 #include "BoardUiTests.inc"
+#include "ModulationTests.inc"
 #include "StereoTests.inc"
 #include "TSA2Tests.inc"
 #include "DBATests.inc"
@@ -1965,6 +1966,8 @@ static void runPedalGroups (int part, int parts)
                                            [] { stereoTests (0, 8); }, [] { stereoTests (1, 8); }, [] { stereoTests (2, 8); }, [] { stereoTests (3, 8); }, [] { stereoTests (4, 8); }, [] { stereoTests (5, 8); }, [] { stereoTests (6, 8); }, [] { stereoTests (7, 8); },
                                            [] { tsa2Tests (0); }, [] { tsa2Tests (1); }, [] { tsa2Tests (2); }, [] { tsa2Tests (3); }, [] { tsa2Tests (4); }, [] { tsa2Tests (5); }, [] { tsa2Tests (6); }, [] { tsa2Tests (7); },
                                            [] { tsa2Tests (8); }, [] { tsa2Tests (9); }, [] { tsa2Tests (10); }, [] { tsa2Tests (11); },
+                                           [] { modulationTests (0); }, [] { modulationTests (1); }, [] { modulationTests (2); }, [] { modulationTests (3); }, [] { modulationTests (4); },
+                                           [] { modulationTests (5); }, [] { modulationTests (6); }, [] { modulationTests (7); }, [] { modulationTests (8); }, [] { modulationTests (9); }, [] { modulationTests (10); }, [] { modulationTests (11); },
                                            [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); } };
     for (int i = part; i < (int) groups.size(); i += parts)
     {
@@ -2056,6 +2059,23 @@ int main (int argc, char** argv)
     {
         juce::ScopedJuceInitialiser_GUI juce;
         return allPictures (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])));
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--window-events") // scrolling, pinching and clicking in a real window
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        modtests::throughAWindow();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--mod")) // --mod, or --mod=2 for one part
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        for (int which = 0; which < modulationTestParts; ++which)
+            if (text.isEmpty() || text.getIntValue() == which)
+                modulationTests (which);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
     }
     if (argc >= 2 && juce::String (argv[1]) == "--boardui")
     {
@@ -2494,6 +2514,56 @@ int main (int argc, char** argv)
         return failures == 0 ? 0 : 1;
     }
     juce::ScopedJuceInitialiser_GUI juce;
+    if (argc >= 2 && juce::String (argv[1]) == "--paint-speed") // how long the window takes to draw: whole, and just round one moving knob
+    {
+        PedalProcessor proc;
+        for (const char* id : { "line6dl4", "bosshm2", "afterglow", "kloncentaur", "jhsmuffuletta", "drumrunner", "bossce2", "autopilot" })
+            proc.addPedal (pe::findPedalType (id));
+        for (int slot = 0; slot < pe::kMaxSlots; ++slot)
+            proc.addLink (slot % pe::kNumLfos, pe::ModTarget::knob (slot, 0));
+        PedalEditor ed (proc);
+        ed.setZoom (1.0);
+        ed.setStripOpen (true);
+        const auto time = [&] (const juce::String& what, juce::Rectangle<int> area)
+        {
+            ed.createComponentSnapshot (area, true, 2.0f);
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            for (int i = 0; i < 10; ++i)
+                ed.createComponentSnapshot (area, true, 2.0f);
+            std::cout << what << ": " << juce::String ((juce::Time::getMillisecondCounterHiRes() - start) / 10.0, 1) << " ms\n";
+        };
+        const auto around = [&] (int item)
+        {
+            auto& pedal = *ed.getBoard().getItems()[item];
+            return ed.getLocalArea (&pedal, pedal.getLocalBounds()).withSizeKeepingCentre (80, 80);
+        };
+        for (const auto width : { 1040, 1700 })
+        {
+            ed.setSize (width, 760);
+            ed.setFitBoard (false);
+            time (juce::String (width) + " px wide, life-size: everything", ed.getLocalBounds());
+            time ("  round a knob on the first pedal", around (0));
+            time ("  the strip", ed.getStrip()->getBounds());
+            ed.setFitBoard (true);
+            time ("  fitted: everything", ed.getLocalBounds());
+            for (int i = 0; i < 8; ++i)
+                time ("  fitted: round the middle of pedal " + juce::String (i + 1), around (i));
+        }
+        // every step of zooming draws the window at another size
+        juce::Array<double> steps;
+        for (int i = 0; i < 12; ++i)
+        {
+            ed.zoomBoard (1.06f, { 700.0f, 200.0f });
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f);
+            steps.add (juce::Time::getMillisecondCounterHiRes() - start);
+        }
+        std::cout << "zooming in on all eight, ms for each step:";
+        for (const auto ms : steps)
+            std::cout << " " << juce::String (ms, 0);
+        std::cout << "\n";
+        return 0;
+    }
     if (argc >= 3 && juce::String (argv[1]) == "--snapshot")
     {
         // PedalTests --snapshot out.png pedalId... : render the editor with those pedals on the board
@@ -2501,8 +2571,10 @@ int main (int argc, char** argv)
         proc.setPlayConfigDetails (2, 2, 48000.0, 512);
         proc.prepareToPlay (48000.0, 512);
         // (a "--zoom=150" argument then zooms, in the window size that gives)
-        int zoomPercent = 100, swapFor = -1;
-        bool showBrowser = false, fit = false;
+        int zoomPercent = 100, swapFor = -1, mapFor = -1;
+        bool showBrowser = false, fit = false, showStrip = false;
+        float boardScale = 1.0f;
+        juce::Point<float> boardPoint;
         juce::String searchFor;
         juce::Point<int> snapshotSize { 1200, 560 };
         for (int i = 3; i < argc; ++i)
@@ -2522,6 +2594,22 @@ int main (int argc, char** argv)
             }
             else if (arg == "--fit")
                 fit = true;
+            else if (arg == "--strip") // the LFOs and the envelope follower
+                showStrip = true;
+            else if (arg.startsWith ("--link=")) // --link=0,2,3,0.4 : LFO 1 (4 = the envelope) moves slot 2's third knob (0 = on/off; slot 0: the Mixer's) by that much
+            {
+                const auto parts = juce::StringArray::fromTokens (arg.fromFirstOccurrenceOf ("=", false, false), ",", {});
+                const auto slot = parts[1].getIntValue() - 1, control = parts[2].getIntValue() - 1;
+                proc.setLinkAmount (parts[0].getIntValue(), slot < 0 ? pe::ModTarget::split (control) : control < 0 ? pe::ModTarget::onOff (slot) : pe::ModTarget::knob (slot, control), parts[3].getFloatValue(), false);
+            }
+            else if (arg.startsWith ("--map=")) // while mapping that source
+                mapFor = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+            else if (arg.startsWith ("--board=")) // --board=1.5,600,200 : the board zoomed that far, at a point on it
+            {
+                const auto parts = juce::StringArray::fromTokens (arg.fromFirstOccurrenceOf ("=", false, false), ",", {});
+                boardScale = parts[0].getFloatValue();
+                boardPoint = { parts[1].getFloatValue(), parts[2].getFloatValue() };
+            }
             else if (arg.startsWith ("--swap=")) // choosing a replacement for the pedal at this place
                 swapFor = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
             else if (arg.startsWith ("--splitter=")) // --splitter=1 : the Splitter there, the Mixer at the end
@@ -2542,6 +2630,10 @@ int main (int argc, char** argv)
         auto& editor = dynamic_cast<PedalEditor&> (*ed);
         editor.setZoom (zoomPercent / 100.0);
         editor.setFitBoard (fit);
+        if (showStrip)
+            editor.setStripOpen (true);
+        editor.zoomBoard (boardScale, boardPoint);
+        editor.getBoard().getModulation().setMapping (mapFor);
         if (showBrowser)
         {
             editor.setBrowserOpen (true);
@@ -2622,12 +2714,12 @@ int main (int argc, char** argv)
         for (auto* param : list)
             for (auto* group : q.getParameterTree().getGroupsForParameter (param))
                 folders.addIfNotAlreadyThere (group->getName());
-        check (folders.joinIntoString (",") == "Slot 1,Slot 2,Slot 3,Slot 4,Slot 5,Slot 6,Slot 7,Slot 8,Splitter & Mixer", "slot folders: " + folders.joinIntoString (","));
+        check (folders.joinIntoString (",").startsWith ("Slot 1,Slot 2,Slot 3,Slot 4,Slot 5,Slot 6,Slot 7,Slot 8,Splitter & Mixer,"), "slot folders: " + folders.joinIntoString (","));
         // newer parameters go after every older one: Logic finds saved automation by position
-        bool behind = list.size() == 336;
+        bool behind = list.size() == 336 + 23;
         for (size_t i = 0; i < list.size(); ++i)
-            behind = behind && (i >= 330) == (list[i]->getVersionHint() == 5);
-        check (behind, "the 330 parameters from before the Splitter keep their places, its 6 come last");
+            behind = behind && (i >= 330) == (list[i]->getVersionHint() >= 5) && (i >= 336) == (list[i]->getVersionHint() == 6);
+        check (behind, "the 330 parameters from before the Splitter keep their places, then its 6, then the limiter's and the LFOs' 23");
 
         bool sorted = true;
         for (int slot = 0; slot < pe::kMaxSlots; ++slot)

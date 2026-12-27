@@ -26,7 +26,7 @@ public:
 protected:
     struct Dial
     {
-        juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+        BoardSlider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         std::unique_ptr<juce::SliderParameterAttachment> attachment;
     };
     void setUp (Dial&, int control, juce::Colour pointer, const juce::String& help);

@@ -19,6 +19,10 @@ public:
     void mouseDown (const juce::MouseEvent&) override; // puts out the light and forgets the loudest peak
     juce::String getTooltip() override;
 
+    /** Marks a level on the scale, such as the most a limiter lets through: a function that gives it in dB, or more than
+        100 while there's nothing to mark. */
+    void setMark (std::function<float()> getDb) { getMark = std::move (getDb); }
+
     /** Reads the level once and moves the bar, as its timer does 30 times a second. */
     void advance (float seconds);
     float getShownDb() const { return shown; }
@@ -33,8 +37,32 @@ private:
     juce::Rectangle<float> bar() const;
     float yFor (float db) const;
 
-    std::function<float()> takePeak;
+    std::function<float()> takePeak, getMark;
     const bool input;
+    float mark = 200.0f;
     float shown = silence, peakLine = silence, loudest = silence, peakAge = 0.0f;
+};
+
+/** Shows how far a limiter turns the sound down: a bar that hangs from the top. */
+class ReductionMeter final : public juce::Component, public juce::TooltipClient, private juce::Timer
+{
+public:
+    /** takeReduction returns the most it was turned down (dB) since it was last called. */
+    explicit ReductionMeter (std::function<float()> takeReduction);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    juce::String getTooltip() override;
+
+    /** Reads it once and moves the bar. */
+    void advance (float seconds);
+    float getShownDb() const { return shown; }
+
+private:
+    static constexpr float bottom = 18.0f; // dB at the end of the scale
+    void timerCallback() override { advance (1.0f / 30.0f); }
+
+    std::function<float()> takeReduction;
+    float shown = 0.0f, most = 0.0f;
 };
 } // namespace pe

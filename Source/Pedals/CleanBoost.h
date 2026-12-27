@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Pedal.h"
+#include "Ramp.h"
+
+#include <utility>
 
 namespace pe
 {
@@ -15,13 +18,21 @@ public:
                  { { "Boost", 0.25f, [] (float v) { return juce::String (v * 20.0f, 1) + " dB"; } } } };
     }
 
-    void prepare (double sampleRate, int, int) override
+    void prepare (double newSampleRate, int, int) override
     {
+        sampleRate = newSampleRate;
+        moving = false;
         gain.reset (sampleRate, 0.02);
         gain.setCurrentAndTargetValue (1.0f);
     }
 
     void reset() override { gain.setCurrentAndTargetValue (gain.getTargetValue()); }
+
+    void setMoving (std::uint64_t knobs) override
+    {
+        if (const bool now = knobs != 0; std::exchange (moving, now) != now)
+            setRampLength (gain, sampleRate, moving ? 0.003 : 0.02);
+    }
 
     void process (juce::dsp::AudioBlock<float> block, const KnobValues& knobs) override
     {
@@ -37,6 +48,8 @@ public:
     }
 
 private:
+    double sampleRate = 44100.0;
+    bool moving = false;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> gain;
 };
 } // namespace pe

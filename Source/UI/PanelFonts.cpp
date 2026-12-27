@@ -106,7 +106,7 @@ juce::Font panelFont (const juce::String& typeface, const juce::String& style, f
 
 juce::String localWords (const juce::String& text)
 {
-    return text.replace ("Logic", "your DAW").replace ("the Trash", "the Recycle Bin");
+    return text.replace ("Logic", "your DAW").replace ("the Trash", "the Recycle Bin").replace ("the command key", "Ctrl");
 }
 #else
 juce::Font panelFont (const juce::String& typeface, float height, int styleFlags) { return juce::Font (juce::FontOptions (typeface, height, styleFlags)); }

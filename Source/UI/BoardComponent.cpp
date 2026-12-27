@@ -44,8 +44,16 @@ juce::PropertiesFile& uiSettings()
 }
 
 //==============================================================================
+void BoardItem::showModulation (ModulationView& view) { modSpots = makeModSpots (*this, view); }
+
 void BoardItem::mouseDown (const juce::MouseEvent& e)
 {
+    panning = e.mods.isMiddleButtonDown(); // the wheel pressed down moves the board, also from on top of a pedal
+    if (panning)
+    {
+        board.mouseDown (e.getEventRelativeTo (&board));
+        return;
+    }
     if (e.mods.isPopupMenu())
     {
         board.showMenuFor (*this);
@@ -55,8 +63,17 @@ void BoardItem::mouseDown (const juce::MouseEvent& e)
     board.beginDrag (*this, e.getEventRelativeTo (&board));
 }
 
-void BoardItem::mouseDrag (const juce::MouseEvent& e) { board.continueDrag (*this, e.getEventRelativeTo (&board)); }
-void BoardItem::mouseUp (const juce::MouseEvent& e) { board.endDrag (*this, e.getEventRelativeTo (&board)); }
+void BoardItem::mouseDrag (const juce::MouseEvent& e)
+{
+    const auto onBoard = e.getEventRelativeTo (&board);
+    panning ? board.mouseDrag (onBoard) : board.continueDrag (*this, onBoard);
+}
+
+void BoardItem::mouseUp (const juce::MouseEvent& e)
+{
+    const auto onBoard = e.getEventRelativeTo (&board);
+    panning ? board.mouseUp (onBoard) : board.endDrag (*this, onBoard);
+}
 
 void BoardItem::mouseDoubleClick (const juce::MouseEvent&)
 {
@@ -177,7 +194,43 @@ private:
 };
 
 //==============================================================================
-BoardComponent::BoardComponent (PedalProcessor& p) : processor (p), marker (std::make_unique<Marker> (*this))
+ScrollGesture::Kind ScrollGesture::next (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! wheel.isInertial && (coasting || (e.eventTime - last).inMilliseconds() > 250))
+    {
+        kind = undecided;
+        sum = {};
+    }
+    last = e.eventTime;
+    coasting = wheel.isInertial;
+    if (kind == undecided)
+    {
+        sum += { std::abs (wheel.deltaX), std::abs (wheel.deltaY) };
+        if (e.mods.isAltDown() || e.mods.isShiftDown())
+            kind = moving;
+        else if (! wheel.isSmooth || sum.x + sum.y > 0.005f) // (a few points of travel show which way it's going)
+            kind = sum.x > sum.y ? moving : zooming;
+    }
+    return kind == zooming && wheel.isInertial ? undecided : kind; // zooming stops when the fingers do
+}
+
+float ScrollGesture::zoomFactor (const juce::MouseWheelDetails& wheel)
+{
+    // a wheel comes in clicks, whose size says more about the mouse than about the hand
+    const auto amount = wheel.isSmooth ? wheel.deltaY : juce::jlimit (0.07f, 0.14f, std::abs (wheel.deltaY)) * (wheel.deltaY > 0.0f ? 1.0f : wheel.deltaY < 0.0f ? -1.0f : 0.0f);
+    return std::exp (1.6f * juce::jlimit (-0.4f, 0.4f, amount));
+}
+
+juce::Point<float> ScrollGesture::distance (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    const auto scale = wheel.isSmooth ? 512.0f : 400.0f; // (JUCE counts 512 points of a trackpad's scrolling as 1)
+    if (e.mods.isShiftDown() && std::abs (wheel.deltaX) < std::abs (wheel.deltaY))
+        return { wheel.deltaY * scale, 0.0f }; // shift turns a wheel sideways; the Mac has already done so by itself
+    return { wheel.deltaX * scale, wheel.deltaY * scale };
+}
+
+//==============================================================================
+BoardComponent::BoardComponent (PedalProcessor& p) : processor (p), modulation (p), marker (std::make_unique<Marker> (*this))
 {
     addTile.onClick = [this] { if (onBrowse) onBrowse(); };
     addTile.setTooltip ("Choose a pedal to add");
@@ -188,6 +241,24 @@ BoardComponent::BoardComponent (PedalProcessor& p) : processor (p), marker (std:
 
 BoardComponent::~BoardComponent() = default;
 
+void BoardComponent::beginZoomStep()
+{
+    for (auto* picture : pictures)
+        picture->setHeld (true);
+    nextPicture = 0;
+    startTimer (180);
+}
+
+/** Zooming has stopped: draws the panels at their new size, one at a time so that nothing hangs meanwhile. */
+void BoardComponent::timerCallback()
+{
+    startTimer (15);
+    if (nextPicture < pictures.size())
+        pictures[nextPicture++]->sharpen();
+    else
+        stopTimer();
+}
+
 void BoardComponent::rebuild()
 {
     juce::Desktop::getInstance().getAnimator().cancelAllAnimations (false);
@@ -195,6 +266,7 @@ void BoardComponent::rebuild()
     tags.clear();
     loops.clear();
     shownAt.clear();
+    pictures.clear();
     items.clear();
     marker->set ({}, -1);
 
@@ -214,6 +286,7 @@ void BoardComponent::rebuild()
             item = items.add (new PedalComponent (processor, *this, code, i));
         if (item == nullptr)
             continue;
+        item->showModulation (modulation);
         addAndMakeVisible (item);
 
         if (BoardRow::isPedal (code) && row.isBetween (i))
@@ -226,6 +299,19 @@ void BoardComponent::rebuild()
             tags.emplace_back (item, std::move (tag));
         }
     }
+
+    const auto findPictures = [this] (auto&& self, juce::Component& c) -> void
+    {
+        for (auto* child : c.getChildren())
+        {
+            if (auto* picture = dynamic_cast<PanelPicture*> (child))
+                pictures.push_back (picture);
+            self (self, *child);
+        }
+    };
+    for (auto* item : items)
+        findPictures (findPictures, *item);
+    nextPicture = pictures.size();
 
     findLoops (row);
     addTile.setEnabled (! processor.isBoardFull());
@@ -297,6 +383,45 @@ int BoardComponent::getRequiredHeight() const
     return h + 16 + routeHeight() + loopHeight();
 }
 
+juce::Point<int> BoardComponent::getOrigin() const
+{
+    return { juce::jmax (sidePad, (getWidth() - getRequiredWidth()) / 2 + sidePad), routeHeight() + (getHeight() - routeHeight() - loopHeight()) / 2 };
+}
+
+void BoardComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (e.mods.isAnyMouseButtonDown())
+        return;
+    const auto kind = scrolling.next (e, wheel);
+    if (kind == ScrollGesture::zooming && onZoom)
+        onZoom (ScrollGesture::zoomFactor (wheel), e.position);
+    else if (kind == ScrollGesture::moving && onMove)
+        onMove (ScrollGesture::distance (e, wheel));
+}
+
+void BoardComponent::mouseMagnify (const juce::MouseEvent& e, float factor)
+{
+    if (onZoom)
+        onZoom (factor, e.position);
+}
+
+void BoardComponent::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+        return;
+    setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    if (onDragBoard)
+        onDragBoard (e, true);
+}
+
+void BoardComponent::mouseDrag (const juce::MouseEvent& e)
+{
+    if (onDragBoard && ! e.mods.isPopupMenu())
+        onDragBoard (e, false);
+}
+
+void BoardComponent::mouseUp (const juce::MouseEvent&) { setMouseCursor (juce::MouseCursor::NormalCursor); }
+
 void BoardComponent::resized()
 {
     marker->setBounds (getLocalBounds());
@@ -307,9 +432,9 @@ void BoardComponent::layout (BoardItem* lifted, int gapIndex, bool animate)
 {
     auto& animator = juce::Desktop::getInstance().getAnimator();
 
-    const auto total = getRequiredWidth() - sidePad * 2;
-    auto x = juce::jmax (sidePad, (getWidth() - total) / 2);
-    const auto centreY = routeHeight() + (getHeight() - routeHeight() - loopHeight()) / 2;
+    const auto origin = getOrigin();
+    auto x = origin.x;
+    const auto centreY = origin.y;
 
     int index = 0;
     auto place = [&] (juce::Component& c, int w, int h)

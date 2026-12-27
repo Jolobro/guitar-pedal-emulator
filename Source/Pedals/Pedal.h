@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -118,6 +119,11 @@ public:
     /** Whether the pedal is in a feedback loop now, sent before each process() call. There every sample it holds the
         signal up changes the pitch the loop howls at, so one that oversamples passes this on to its Oversampler. */
     virtual void setInLoop (bool) {}
+
+    /** Which knobs an LFO or the envelope follower is moving now (one bit each), sent before each block. A knob is
+        smoothed to take the steps out of a hand's or the host's moves; one of these comes in small steps already, so a
+        pedal may follow it more closely, and a fast LFO keeps its depth. */
+    virtual void setMoving (std::uint64_t /*knobs*/) {}
 
     /** True for a pedal that listens to the guitar as it comes into the board (a noise gate behind a
         fuzz). It's handed that signal before each process() call. */

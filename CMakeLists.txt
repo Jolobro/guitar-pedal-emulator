@@ -51,6 +51,8 @@ target_sources(PedalEmulator PRIVATE
     Source/UI/AutopilotFace.cpp
     Source/UI/BoardComponent.cpp
     Source/UI/LevelMeter.cpp
+    Source/UI/ModStrip.cpp
+    Source/UI/ModulationView.cpp
     Source/UI/PanelFonts.cpp
     Source/UI/PedalBrowser.cpp
     Source/UI/PedalCatalog.cpp

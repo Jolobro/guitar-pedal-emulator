@@ -1,6 +1,8 @@
 #pragma once
 
 #include "BoardRow.h"
+#include "Limiter.h"
+#include "Modulation.h"
 #include "Pedals/Pedal.h"
 #include "PresetManager.h"
 #include "SignalPaths.h"
@@ -24,8 +26,11 @@
     - A pedal's DSP exists only while the pedal is on the board. The order is one atomic and each
       slot's DSP another, so the UI can change the board while audio is running without the audio
       thread ever waiting; the UI waits for the block in progress before it deletes anything.
-    - Undo here covers what Logic's own Undo can't: adding, removing, swapping, moving and presets.
-      Knob moves are parameters, so those stay with Logic.
+    - The LFOs and the envelope follower move controls on their way to the pedals: the parameters don't
+      change. A pedal they move something on runs in steps of 32 samples, with its controls moved a
+      little at each; the others don't notice.
+    - Undo here covers what Logic's own Undo can't: adding, removing, swapping, moving, presets and what the
+      LFOs move. Knob moves are parameters, so those stay with Logic.
 */
 class PedalProcessor final : public juce::AudioProcessor,
                              private juce::AsyncUpdater
@@ -36,6 +41,7 @@ class PedalProcessor final : public juce::AudioProcessor,
     std::array<std::atomic<uint32_t>, pe::kMaxSlots> slotUid; // which pedal is in the slot: new for every one put there
     std::atomic<uint64_t> packedRow { 0 };                    // BoardRow::pack()
     std::atomic<int> chainVersion { 0 };
+    std::array<std::atomic<float>*, pe::kNumLfos> lfoSynced {}; // each LFO's Sync switch: its Rate reads as Hz or as a note length
 
 public:
     PedalProcessor();
@@ -130,6 +136,30 @@ public:
     /** The loudest sample since the last call: going into the first pedal, and coming out of the board. */
     float takeInputPeak() { return inputPeak.exchange (0.0f, std::memory_order_relaxed); }
     float takeOutputPeak() { return outputPeak.exchange (0.0f, std::memory_order_relaxed); }
+    /** How far the limiter turned the sound down at most since the last call (dB). */
+    float takeLimiterReduction() { return limiter.takeReduction(); }
+
+    //==============================================================================
+    // What the LFOs and the envelope follower move (message thread; see ModTarget for the numbers)
+
+    const pe::ModLinks& getLinks() const { return links; }
+    const pe::ModSources& getModSources() const { return modSources; }
+    /** Counts up while audio is running. */
+    uint32_t getBlockCount() const { return blocks.load(); }
+    /** Whether that control is on the board now. */
+    bool isOnBoard (int target) const;
+    /** Whether it has only two positions, so that it's flipped instead of moved. */
+    bool isTwoWay (int target) const;
+    /** Whether something is flipping it at the moment. */
+    bool isFlipped (int target) const;
+    /** "Centaur: Gain", "Mixer: Blend"... */
+    juce::String getTargetName (int target) const;
+    juce::RangedAudioParameter* getTargetParam (int target) const;
+    /** Lets a source move a control, as far as usually suits one of its kind. */
+    void addLink (int source, int target);
+    void removeLink (int source, int target);
+    /** Changes how far (-1..1). A drag asks for one undo step, when it begins. */
+    void setLinkAmount (int source, int target, float amount, bool rememberForUndoFirst);
 
     std::unique_ptr<juce::XmlElement> createStateXml();
     /** Replaces the whole board. Doesn't make an undo step: see rememberForUndo(). */
@@ -156,6 +186,35 @@ public:
         static const char* const ids[] { "split_mode", "split_freq", "mix_blend", "mix_pan_a", "mix_pan_b", "mix_flip_b" };
         return ids[control];
     }
+
+    /** The limiter, the LFOs and the envelope follower. */
+    enum LimiterControl { limiterOn, limiterThreshold, limiterMakeUp, numLimiterControls };
+    static juce::String limiterParamId (int control)
+    {
+        static const char* const ids[] { "limiter_on", "limiter_threshold", "limiter_makeup" };
+        return ids[control];
+    }
+    enum LfoControl { lfoRate, lfoDepth, lfoShape, lfoSync, numLfoControls };
+    static juce::String lfoParamId (int lfo, int control)
+    {
+        static const char* const ids[] { "_rate", "_depth", "_shape", "_sync" };
+        return "lfo" + juce::String (lfo + 1) + ids[control];
+    }
+    enum EnvelopeControl { envSensitivity, envAttack, envRelease, envDepth, numEnvelopeControls };
+    static juce::String envelopeParamId (int control)
+    {
+        static const char* const ids[] { "env_sensitivity", "env_attack", "env_release", "env_depth" };
+        return ids[control];
+    }
+
+    /** How the board was last looked at in this plugin's window, for when it's opened again: nothing that's saved. */
+    struct BoardView
+    {
+        bool zoomed = false; // by scrolling: then the rest counts
+        double scale = 1.0;
+        juce::Point<int> position;
+    };
+    BoardView boardView;
 
     juce::AudioProcessorValueTreeState apvts;
     PresetManager presets;
@@ -202,7 +261,6 @@ private:
     {
         BoardRow::Plan row;
         Path a, b;
-        pe::SignalPaths::Controls split;
         int splitterAt = -1, mixerAt = -1;
         int lateA = 0, lateB = 0; // samples of delay on each path between the Splitter and the Mixer
 
@@ -211,13 +269,30 @@ private:
         const Path& pathOf (int index, int slot) const noexcept { return isBetween (index) && isOnB (slot) ? b : a; }
     };
     void readSlot (int slot, double bpm);
+    void moveKnobs (int slot, int step);
+    void moveSplit (int step);
     void findLoops (const Block&);
     int endOfLoop (const Block&, int index) const;
     void runItem (const Block&, int index, int start, int numSamples);
     void runSlot (int slot, const Path&, int start, int numSamples);
+    void playSlot (int slot, const Path&, int start, int numSamples);
     void runSend (int slot, const Path&, int at);
     void runReceive (int slot, const Path&, int at);
-    pe::SignalPaths::Controls getSplitControls() const;
+    pe::SignalPaths::Controls getSplitControls (const std::array<float, numSplitControls>& values) const;
+    pe::ModSources::Settings getModSettings() const;
+    pe::Limiter::Controls getLimiterControls() const;
+    /** Calls run (from, numSamples) for each part of a stretch in which the LFOs stand still. */
+    template <typename Run>
+    void inSteps (int start, int numSamples, Run&& run) const
+    {
+        const auto size = modSources.samplesPerStep();
+        for (int from = start, end = start + numSamples; from < end;)
+        {
+            const auto length = juce::jmin (end, (from / size + 1) * size) - from;
+            run (from, length);
+            from += length;
+        }
+    }
     /** After ten seconds of nothing in and nothing out, a board whose pedals can't sound by themselves
         stops working until something comes in again. */
     bool canRest (const BoardRow::Plan&, bool silentInput, int numSamples);
@@ -230,10 +305,16 @@ private:
         juce::SmoothedValue<float> wet;           // bypass crossfade
         std::array<std::atomic<float>*, pe::kKnobsPerPedal> knobs {};
         std::atomic<float>* bypass = nullptr;
+        std::atomic<uint64_t> twoWay { 0 }, withHold { 0 }; // one bit per control: has two positions; is on at a half (KnobSpec::hasHold)
+        std::atomic<uint64_t> flipped { 0 };                // those that something is flipping, the on/off switch among them
 
         // the block in progress, for the audio thread
         pe::Pedal* playing = nullptr; // the pedal, unless it's switched off (and has faded out)
-        pe::KnobValues values {};
+        pe::KnobValues values {};     // where its knobs are now, and
+        pe::KnobValues resting {};    // where they stand without anything moving them
+        bool bypassed = false;        // likewise
+        pe::ModLinks::Moves moves;    // what moves them
+        int step = 0;                 // the step they were last moved at
         bool looping = false;         // it has a loop and something in it is on: it runs by send() and receive()
         float wetNow = 1.0f;          // for this sample, while looping
         std::array<const float*, 2> key {};
@@ -249,9 +330,21 @@ private:
     std::atomic<float>* preGainParam = nullptr;
     std::atomic<float>* masterParam = nullptr;
     std::array<std::atomic<float>*, numSplitControls> splitParams {};
+    std::array<std::atomic<float>*, numLimiterControls> limiterParams {};
+    std::array<std::array<std::atomic<float>*, numLfoControls>, pe::kNumLfos> lfoParams {};
+    std::array<std::atomic<float>*, numEnvelopeControls> envelopeParams {};
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> preGain, master;
+    pe::Limiter limiter;
+    pe::ModSources modSources;
+    pe::ModLinks links;
     juce::AudioBuffer<float> dryBuffer, pathBuffer, keyBuffer;
     pe::SignalPaths paths;
+    pe::SignalPaths::Controls split;                  // the Splitter's and the Mixer's controls now, and
+    std::array<float, numSplitControls> splitRest {}; // where they stand without anything moving them
+    std::array<juce::RangedAudioParameter*, numSplitControls> splitRanges {};
+    pe::ModLinks::Moves splitMoves;
+    int splitStep = 0;
+    std::atomic<uint64_t> splitFlipped { 0 };
     bool wasSplit = false;
     double silentSeconds = 0.0; // how long nothing has come in
     float lastOutput = 1.0f;    // the loudest sample of the last block played
@@ -268,8 +361,9 @@ private:
         std::array<std::array<float, pe::kKnobsPerPedal>, pe::kMaxSlots> knobs {};
         std::array<bool, pe::kMaxSlots> bypassed {};
         std::array<float, numSplitControls> split {};
+        std::vector<pe::ModLink> links;
         uint32_t splitUid = 0, boardUid = 0;
-        float preGain = 0.0f, master = 0.0f;
+        std::vector<float> plugin; // everything that belongs to no pedal: Pre-Gain, Master, limiter, LFOs, envelope
         juce::String presetName;
     };
     BoardStep currentStep (const juce::String& action) const;

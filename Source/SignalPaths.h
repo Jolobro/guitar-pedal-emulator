@@ -1,9 +1,12 @@
 #pragma once
 
+#include "Pedals/Ramp.h"
+
 #include <juce_dsp/juce_dsp.h>
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace pe
 {
@@ -19,6 +22,7 @@ public:
         float blend = 0.5f;              // 0 = only A, 1 = only B
         float panA = 0.0f, panB = 0.0f;  // -1 = left, 1 = right
         bool flipB = false;              // B upside down, for when a pedal on one path inverts the signal
+        bool moving = false;             // an LFO moves some of these: follow more closely
     };
 
     void prepare (double newSampleRate, int maxBlockSize)
@@ -26,9 +30,10 @@ public:
         sampleRate = newSampleRate;
         divider.prepare ({ sampleRate, (juce::uint32) juce::jmax (1, maxBlockSize), 2 });
         divided.reset (sampleRate, 0.02);
+        glide = 0.02f;
         for (auto* gains : { &gainA, &gainB })
             for (auto& g : *gains)
-                g.reset (sampleRate, 0.02);
+                g.reset (sampleRate, glide);
         reset();
     }
 
@@ -69,7 +74,7 @@ public:
             const auto end = juce::jmin (numSamples, start + step);
             if (std::abs (c.frequency - frequency) > 1.0e-3f * frequency || ! juce::exactlyEqual (cutoff, frequency))
             {
-                frequency += (1.0f - std::exp (-(float) (end - start) / (0.02f * (float) sampleRate))) * (c.frequency - frequency);
+                frequency += (1.0f - std::exp (-(float) (end - start) / ((c.moving ? 0.003f : 0.02f) * (float) sampleRate))) * (c.frequency - frequency);
                 divider.setCutoffFrequency (juce::jlimit (20.0f, (float) sampleRate * 0.45f, frequency));
                 cutoff = frequency;
             }
@@ -94,6 +99,7 @@ public:
         // the path that's ahead waits for the other: a few samples apart, they'd cancel some of the treble
         waitA.process (a, channels, numSamples, juce::jmax (0, lateB - lateA));
         waitB.process (b, channels, numSamples, juce::jmax (0, lateA - lateB));
+        setGlide (c.moving ? 0.003f : 0.02f);
 
         // Whatever the blend, two paths with nothing on them add up to the signal that was split. Whole signals
         // share the volume; the two halves of a crossover are both at full volume in the middle.
@@ -118,6 +124,16 @@ public:
     }
 
 private:
+    /** How long the levels take to get where they're going. */
+    void setGlide (float seconds) noexcept
+    {
+        if (juce::exactlyEqual (std::exchange (glide, seconds), seconds))
+            return;
+        for (auto* gains : { &gainA, &gainB })
+            for (auto& g : *gains)
+                setRampLength (g, sampleRate, glide);
+    }
+
     /** A delay of a few samples that glides to a new length instead of jumping. */
     struct Wait
     {
@@ -150,6 +166,7 @@ private:
 
     double sampleRate = 44100.0;
     float frequency = 250.0f, cutoff = 0.0f; // where the crossover is gliding, and what the filter is set to
+    float glide = 0.02f;
     bool dividing = false, fresh = true;
     juce::dsp::LinkwitzRileyFilter<float> divider;
     juce::SmoothedValue<float> divided;

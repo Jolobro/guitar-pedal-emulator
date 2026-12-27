@@ -19,7 +19,7 @@ const juce::Colour controlEdge { 0xff46484d };
 } // namespace Palette
 
 /** Draws knobs, buttons and menus in a Pedalboard-like style.
-    Sliders with the property "masterKnob" = true get the larger silver knob; "knobStyle" =
+    Sliders with the property "masterKnob" = true get the larger silver knob, with an arc in "arcColour" (ARGB); "knobStyle" =
     "chicken" or "lovetone" picks those knobs, with "knobRing" (ARGB) for a printed scale. */
 class PedalLookAndFeel final : public juce::LookAndFeel_V4
 {
