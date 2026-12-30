@@ -74,6 +74,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "fendershieldsblender", "Fuzz" },
         { "dbafuzzwar", "Fuzz" },
         { "dbaabsolutedestruction", "Fuzz" },
+        { "gliderfuzz", "Fuzz" },
 
         { "dunlopcrybaby", "Filter" },
         { "lovetonemeatball", "Filter" },
