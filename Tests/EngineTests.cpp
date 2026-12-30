@@ -4,6 +4,11 @@
 #include "Pedals/XXLDistortion.h"
 #include "Pedals/Autopilot.h"
 #include "Pedals/TubeFactor.h"
+#include "Pedals/HKRotosphere.h"
+#include "Pedals/HKTubeman.h"
+#include "Pedals/Tech21BassDriver.h"
+#include "Pedals/Tech21DoubleDrive.h"
+#include "Pedals/Tech21SansAmp.h"
 #include "Pedals/LovetoneBigCheese.h"
 #include "Pedals/LovetoneFlange.h"
 #include "Pedals/CircuitSolver.h"
@@ -489,7 +494,8 @@ static void classicPedalTests (int chunk = 0, int chunks = 1)
     std::cout << "Roger Mayer, Sola Sound, Marshall, Bixonic\n";
     const juce::StringArray ids { "rogermayeraxisfuzz", "rogermayeroctavia", "solasoundmk4hybrid",
                                   "marshallguvnor", "marshallbluesbreaker", "bixonicexpandora", "devievershoegazer", "ibanezde7",
-                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive", "ehxdoublemuff", "kloncentaur", "bosshm2", "fendergodzilla", "fendershieldsblender", "ssbsmini", "jhspackrat", "jhsbonsai", "crowtherhotcake", "fulltoneocd", "eaelongsword", "ebsvalvedrive", "ebsmultidrive", "carlmartincomplimiter", "jhsclover", "sibvaridrive", "sibechodrive", "dunlopcrybaby", "bossce1", "mxrdistortion", "dod250", "dod440", "dodgonkulator" };
+                                  "zvexfuzzfactory", "zvexfuzzfactory7", "bossod3", "ehxdeluxememoryman", "jhsmuffuletta", "tkogoxforddrive", "ehxdoublemuff", "kloncentaur", "bosshm2", "fendergodzilla", "fendershieldsblender", "ssbsmini", "jhspackrat", "jhsbonsai", "crowtherhotcake", "fulltoneocd", "eaelongsword", "ebsvalvedrive", "ebsmultidrive", "carlmartincomplimiter", "jhsclover", "sibvaridrive", "sibechodrive", "dunlopcrybaby", "bossce1", "mxrdistortion", "dod250", "dod440", "dodgonkulator",
+                                  "tech21doubledrive", "tech21bassdriver", "tech21sansamp", "hktubeman", "hkrotosphere" };
     const auto dryPluck = runPedal ("cleanboost", [] { pe::KnobValues k {}; k.fill (0.0f); return k; }(), 2.0, [] (int i) { return pluck (i); });
     const auto dryRms = rmsOf (dryPluck, 0, 0, dryPluck.getNumSamples());
 
@@ -1509,6 +1515,7 @@ static void od3Tests()
 #include "JHSTests.inc"
 #include "MXRDistortionTests.inc"
 #include "EBSTests.inc"
+#include "HKTech21Tests.inc"
 #include "SIBTests.inc"
 #include "DunlopTests.inc"
 #include "CarlMartinTests.inc"
@@ -1962,7 +1969,7 @@ static int allPictures (const juce::File& folder)
 static void runPedalGroups (int part, int parts)
 {
     const std::vector<void (*)()> groups { [] { boardTests (0); }, [] { boardTests (1); }, [] { boardTests (2); }, [] { boardTests (3); }, [] { boardTests (4); }, boardUiTests, lovetoneTests, [] { classicPedalTests (0, 4); }, [] { classicPedalTests (1, 4); },
-                                           [] { classicPedalTests (2, 4); }, [] { classicPedalTests (3, 4); }, fuzzFactoryTests, ehxModulationTests, memoryManTests, muffulettaTests, packRatTests, bonsaiTests, hotCakeTests, ocdTests, longswordTests, mxrDistortionTests, dod250Tests, dod440Tests, dodGonkulatorTests, dynaCompTests, valveDriveTests, multiDriveTests, varidriveTests, wahTests, mxrPhaserTests, [] { bossCompactTests (0, 4); }, [] { bossCompactTests (1, 4); }, [] { bossCompactTests (2, 4); }, [] { bossCompactTests (3, 4); }, [] { ce1Tests (0); }, [] { ce1Tests (1); }, [] { ce1Tests (2); }, [] { echodriveTests (0); }, [] { echodriveTests (1); }, [] { echodriveTests (2); }, [] { echodriveTests (3); }, carlMartinTests, doubleMuffTests, oxfordTests, klonTests, hm2Tests, godzillaTests, whammyTests, dropTuneTests, shieldsBlenderTests, autopilotTests, eq201Tests, ssbsMiniTests, moogTests, flexProTests, [] { reelTests(); }, opAmpRailTests, cloverTests, spx90Tests, [] { dl4Tests (0); }, [] { dl4Tests (1); }, [] { dl4Tests (2); }, [] { dl4Tests (3); }, [] { line6FoursTests (0); }, [] { line6FoursTests (1); }, [] { line6FoursTests (2); }, [] { line6FoursTests (3); },
+                                           [] { classicPedalTests (2, 4); }, [] { classicPedalTests (3, 4); }, fuzzFactoryTests, ehxModulationTests, memoryManTests, muffulettaTests, packRatTests, bonsaiTests, hotCakeTests, ocdTests, longswordTests, mxrDistortionTests, dod250Tests, dod440Tests, dodGonkulatorTests, dynaCompTests, valveDriveTests, multiDriveTests, varidriveTests, [] { hkTech21Tests (0); }, [] { hkTech21Tests (1); }, [] { hkTech21Tests (2); }, [] { hkTech21Tests (3); }, [] { hkTech21Tests (4); }, wahTests, mxrPhaserTests, [] { bossCompactTests (0, 4); }, [] { bossCompactTests (1, 4); }, [] { bossCompactTests (2, 4); }, [] { bossCompactTests (3, 4); }, [] { ce1Tests (0); }, [] { ce1Tests (1); }, [] { ce1Tests (2); }, [] { echodriveTests (0); }, [] { echodriveTests (1); }, [] { echodriveTests (2); }, [] { echodriveTests (3); }, carlMartinTests, doubleMuffTests, oxfordTests, klonTests, hm2Tests, godzillaTests, whammyTests, dropTuneTests, shieldsBlenderTests, autopilotTests, eq201Tests, ssbsMiniTests, moogTests, flexProTests, [] { reelTests(); }, opAmpRailTests, cloverTests, spx90Tests, [] { dl4Tests (0); }, [] { dl4Tests (1); }, [] { dl4Tests (2); }, [] { dl4Tests (3); }, [] { line6FoursTests (0); }, [] { line6FoursTests (1); }, [] { line6FoursTests (2); }, [] { line6FoursTests (3); },
                                            [] { stereoTests (0, 8); }, [] { stereoTests (1, 8); }, [] { stereoTests (2, 8); }, [] { stereoTests (3, 8); }, [] { stereoTests (4, 8); }, [] { stereoTests (5, 8); }, [] { stereoTests (6, 8); }, [] { stereoTests (7, 8); },
                                            [] { tsa2Tests (0); }, [] { tsa2Tests (1); }, [] { tsa2Tests (2); }, [] { tsa2Tests (3); }, [] { tsa2Tests (4); }, [] { tsa2Tests (5); }, [] { tsa2Tests (6); }, [] { tsa2Tests (7); },
                                            [] { tsa2Tests (8); }, [] { tsa2Tests (9); }, [] { tsa2Tests (10); }, [] { tsa2Tests (11); },
@@ -1995,6 +2002,16 @@ int main (int argc, char** argv)
             std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
             return failures == 0 ? 0 : 1;
         }
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--hkt21")) // --hkt21, or --hkt21=2 for one part (0 to 4)
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        const auto which = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
+        for (int i = 0; i < hkTech21Parts; ++i)
+            if (which.isEmpty() || which.getIntValue() == i)
+                hkTech21Tests (i);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
     }
     if (argc >= 2 && juce::String (argv[1]) == "--wah")
     {
@@ -2563,6 +2580,19 @@ int main (int argc, char** argv)
             std::cout << " " << juce::String (ms, 0);
         std::cout << "\n";
         return 0;
+    }
+    if (argc >= 4 && juce::String (argv[1]) == "--make-preset") // PedalTests --make-preset file.pedalboard pedalId... s1_k3:0.5... : a board as a preset file
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        PedalProcessor proc;
+        for (int i = 3; i < argc; ++i)
+            if (const juce::String arg (argv[i]); arg.containsChar (':'))
+                proc.apvts.getParameter (arg.upToFirstOccurrenceOf (":", false, false))->setValueNotifyingHost (arg.fromFirstOccurrenceOf (":", false, false).getFloatValue());
+            else
+                proc.addPedal (pe::findPedalType (arg));
+        const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2]));
+        proc.presets.setCurrentPresetName (file.getFileNameWithoutExtension());
+        return proc.createStateXml()->writeTo (file) ? 0 : 1;
     }
     if (argc >= 3 && juce::String (argv[1]) == "--snapshot")
     {

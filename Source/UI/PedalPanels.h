@@ -53,10 +53,12 @@ struct PanelDesign
         eae,          // Electronic Audio Experiments: glossy black ribbed knob, spun-aluminium top, a white line and dot on its side
         wideTop,      // Death By Audio Fuzz War: a glossy black scalloped rim round a wide spun-aluminium top, white line
         clearBody,    // Death By Audio Space Bender: a see-through scalloped body, spun-aluminium top, black line
+        flatRibbed,   // Hughes & Kettner Tube Factor: a ribbed knob in its pointerColours colour (dark), flat top, white line near the edge
         flatTop,      // Death By Audio Rooms: a black ribbed barrel, flat aluminium top with a black line from its middle
         faderAcross   // a horizontal slide pot: a glossy bead in its pointerColours colour (the art draws the slot)
     };
-    enum class SwitchStyle { bat, slide, slideHorizontal, batHorizontal /* mini toggle lying sideways */, rocker /* wide paddle in rockerColour, right = on */ };
+    enum class SwitchStyle { bat, slide, slideHorizontal, batHorizontal /* mini toggle lying sideways */, rocker /* wide paddle in rockerColour, right = on */,
+                             dip /* one of a block of tiny sliders, up = on; the art draws the block */ };
 
     int width = 400, height = 376;
     /** Centre of every control in pixels, indexed like PedalInfo::knobs (footswitches too). */
@@ -92,6 +94,7 @@ struct PanelDesign
     /** Index of a selector drawn as a row of push buttons with a light each (DC-2), buttonGap apart. */
     int buttonRowControl = -1;
     float buttonGap = 46.0f;
+    bool buttonRowStomps = false; // as stomp switches instead (the art or `live` draws their lights)
     /** Optional per-control { first, step } degrees, for panels whose selectors differ. */
     std::map<int, std::pair<float, float>> rotaryAngles;
 

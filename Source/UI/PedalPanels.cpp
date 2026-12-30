@@ -1879,6 +1879,8 @@ static PanelDesign countTo5()
 #include "DBAPanel.inc"
 #include "DBAFuzzPanels.inc"
 #include "DBADigitalPanels.inc"
+#include "Tech21Panel.inc"
+#include "HughesKettnerPanel.inc"
 
 const PanelDesign* findPanelDesign (const juce::String& pedalId)
 {
@@ -1898,6 +1900,13 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "marshallguvnor", guvnor },
         { "marshallbluesbreaker", bluesbreaker },
         { "bixonicexpandora", expandora },
+        { "tech21xxl", tech21XXL },
+        { "hktubefactor", hkTubeFactor },
+        { "hktubeman", hkTubeman },
+        { "hkrotosphere", hkRotosphere },
+        { "tech21doubledrive", tech21DoubleDrive },
+        { "tech21bassdriver", tech21BassDriver },
+        { "tech21sansamp", tech21SansAmp },
         { "devievershoegazer", shoegazer },
         { "ibanezde7", ibanezDE7 },
         { "zvexfuzzfactory", fuzzFactory },

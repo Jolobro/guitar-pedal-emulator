@@ -18,19 +18,9 @@ constexpr int topPad = 22;
 //==============================================================================
 static void drawHorizontalSlide (juce::Graphics&, juce::Point<float> centre, int positions, int index, bool hover);
 
-void Footswitch::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)
+/** A stomp switch: a hex nut with a domed cap. */
+static void drawStomp (juce::Graphics& g, juce::Rectangle<float> bounds, bool isMouseOver, bool isButtonDown)
 {
-    const auto bounds = getLocalBounds().toFloat();
-    if ((bool) getProperties().getWithDefault ("treadle", false))
-    {
-        // the whole treadle is the switch: just a hint of light when hovered or pressed
-        if (isMouseOver || isButtonDown)
-        {
-            g.setColour ((isButtonDown ? juce::Colours::black : juce::Colours::white).withAlpha (isButtonDown ? 0.12f : 0.06f));
-            g.fillRoundedRectangle (bounds.reduced (2.0f), 8.0f);
-        }
-        return;
-    }
     const auto r = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 2.0f;
     const auto c = bounds.getCentre();
 
@@ -49,6 +39,22 @@ void Footswitch::paintButton (juce::Graphics& g, bool isMouseOver, bool isButton
     g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
     g.setColour (juce::Colour (0xff505155));
     g.drawEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f, 1.0f);
+}
+
+void Footswitch::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    if ((bool) getProperties().getWithDefault ("treadle", false))
+    {
+        // the whole treadle is the switch: just a hint of light when hovered or pressed
+        if (isMouseOver || isButtonDown)
+        {
+            g.setColour ((isButtonDown ? juce::Colours::black : juce::Colours::white).withAlpha (isButtonDown ? 0.12f : 0.06f));
+            g.fillRoundedRectangle (bounds.reduced (2.0f), 8.0f);
+        }
+        return;
+    }
+    drawStomp (g, bounds, isMouseOver, isButtonDown);
 }
 
 //==============================================================================
@@ -78,6 +84,16 @@ void ToggleSwitch::paintButton (juce::Graphics& g, bool isMouseOver, bool)
                         .withCentre ({ paddle.getX() + (on ? 0.68f : 0.2f) * paddle.getWidth(), paddle.getCentreY() }));
         g.setColour (juce::Colours::white.withAlpha (0.18f));
         g.drawRoundedRectangle (frame, 2.0f, 0.7f);
+        return;
+    }
+    if ((bool) getProperties().getWithDefault ("dip", false))
+    {
+        const auto slot = b.withSizeKeepingCentre (8.0f, juce::jmin (24.0f, b.getHeight()));
+        g.setColour (juce::Colour (0xff20303c));
+        g.fillRect (slot);
+        const auto tab = slot.reduced (1.0f).withHeight (slot.getHeight() * 0.48f).withY (on ? slot.getY() + 1.0f : slot.getBottom() - 1.0f - slot.getHeight() * 0.48f);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white, tab.getX(), tab.getY(), juce::Colour (isMouseOver ? 0xffffffff : 0xffc9ced3), tab.getX(), tab.getBottom(), false));
+        g.fillRect (tab);
         return;
     }
     if ((bool) getProperties().getWithDefault ("batH", false))
@@ -353,6 +369,13 @@ void RotarySwitch::paint (juce::Graphics& g)
 {
     if (const auto gap = (float) getProperties().getWithDefault ("buttonGap", 0.0f); gap > 0.0f)
     {
+        if ((bool) getProperties().getWithDefault ("stomps", false))
+        {
+            for (int i = 0; i < count(); ++i)
+                drawStomp (g, juce::Rectangle<float> (50.0f, 50.0f).withCentre ({ gap * ((float) i + 0.5f), (float) getHeight() * 0.5f }),
+                           isMouseOver() && (int) ((float) getMouseXYRelative().x / gap) == i, false);
+            return;
+        }
         // a row of white push buttons; the one in use sits lower with its light on
         for (int i = 0; i < count(); ++i)
         {
@@ -798,6 +821,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                                                                 : style == KS::smoothBlack ? "smoothBlack"
                                                                 : style == KS::chromeCap ? "chromeCap"
                                                                 : style == KS::flatTop ? "flatTop"
+                                                                : style == KS::flatRibbed ? "flatRibbed"
                                                                 : style == KS::chaseBlissBlack ? "chaseBlissBlack"
                                                                 : style == KS::bossSmall ? "bossSmall"
                                                                 : style == KS::bossLine ? "bossLine"
@@ -812,7 +836,10 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 knob->rotary->getProperties().set ("firstDeg", firstDeg);
                 knob->rotary->getProperties().set ("stepDeg", stepDeg);
                 if (design->buttonRowControl == k)
+                {
                     knob->rotary->getProperties().set ("buttonGap", design->buttonGap);
+                    knob->rotary->getProperties().set ("stomps", design->buttonRowStomps);
+                }
             }
             setModTarget (*knob->rotary, ModTarget::knob (slot, k));
             addAndMakeVisible (*knob->rotary);
@@ -847,6 +874,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
             {
                 knob->toggle->getProperties().set ("slide", design->switchStyle == PanelDesign::SwitchStyle::slide);
                 knob->toggle->getProperties().set ("slideH", design->switchStyle == PanelDesign::SwitchStyle::slideHorizontal);
+                knob->toggle->getProperties().set ("dip", design->switchStyle == PanelDesign::SwitchStyle::dip);
                 knob->toggle->getProperties().set ("batH", design->switchStyle == PanelDesign::SwitchStyle::batHorizontal);
                 if (design->switchStyle == PanelDesign::SwitchStyle::rocker)
                     knob->toggle->getProperties().set ("rocker", (juce::int64) design->rockerColour.getARGB());
@@ -907,6 +935,7 @@ PedalComponent::PedalComponent (PedalProcessor& p, BoardComponent& b, int slotIn
                 case KS::wideTop: styleName = "wideTop"; break;
                 case KS::clearBody: styleName = "clearBody"; break;
                 case KS::flatTop: styleName = "flatTop"; break;
+                case KS::flatRibbed: styleName = "flatRibbed"; break;
                 case KS::faderAcross: styleName = "faderAcross"; break;
                 case KS::lovetone: break;
             }
@@ -1235,7 +1264,7 @@ void PedalComponent::layoutDesign()
         else if (k->threeWay != nullptr)
             k->threeWay->setBounds (juce::Rectangle<float> (70.0f, 50.0f).withCentre (c).toNearestInt());
         else if (k->rotary != nullptr && design->buttonRowControl == k->index)
-            k->rotary->setBounds (juce::Rectangle<float> (design->buttonGap * (float) info.knobs[(size_t) k->index].rotaryNames.size(), 44.0f).withCentre (c).toNearestInt());
+            k->rotary->setBounds (juce::Rectangle<float> (design->buttonGap * (float) info.knobs[(size_t) k->index].rotaryNames.size(), design->buttonRowStomps ? 50.0f : 44.0f).withCentre (c).toNearestInt());
         else if (k->rotary != nullptr && design->rotaryAsKnob)
         {
             const auto d = design->diameterOf ((size_t) k->index);

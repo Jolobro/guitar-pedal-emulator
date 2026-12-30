@@ -25,6 +25,10 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "dbatsa2", "Boost & Utility" },
 
         { "hktubefactor", "Overdrive" },
+        { "hktubeman", "Overdrive" },
+        { "tech21doubledrive", "Overdrive" },
+        { "tech21bassdriver", "Overdrive" },
+        { "hkrotosphere", "Modulation" },
         { "marshallbluesbreaker", "Overdrive" },
         { "bossod3", "Overdrive" },
         { "tkogoxforddrive", "Overdrive" },
@@ -44,6 +48,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "moogmf109s", "Overdrive" },
 
         { "tech21xxl", "Distortion" },
+        { "tech21sansamp", "Distortion" },
         { "marshallguvnor", "Distortion" },
         { "bixonicexpandora", "Distortion" },
         { "bosshm2", "Distortion" },

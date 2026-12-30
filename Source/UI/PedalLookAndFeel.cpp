@@ -80,7 +80,7 @@ void PedalLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
         || style == "glossyDome" || style == "whiteScallop" || style == "ehx"
         || style == "bossBig" || style == "bossChecker" || style == "jhs" || style == "jhsBlack" || style == "smoothBlack" || style == "klon" || style == "fender" || style == "fenderAmp" || style == "trimmer" || style == "chaseBliss" || style == "chaseBlissBlack" || style == "bossOrange" || style == "bossSmall" || style == "bossLine"
         || style == "spaceEcho" || style == "ssbsWhite" || style == "moog" || style == "mantic" || style == "barGrip" || style == "mxr" || style == "eae"
-        || style == "fairfield" || style == "fairfieldLine" || style == "wideTop" || style == "clearBody" || style == "flatTop")
+        || style == "fairfield" || style == "fairfieldLine" || style == "wideTop" || style == "clearBody" || style == "flatTop" || style == "flatRibbed")
     {
         const auto pointer = juce::Colour ((juce::uint32) (juce::int64) slider.getProperties().getWithDefault ("pointerColour", (juce::int64) 0xfff4f4f0));
         drawPanelKnob (g, style, centre, radius, angle, pointer, slider.isMouseOverOrDragging());
@@ -788,6 +788,24 @@ void PedalLookAndFeel::drawPanelKnob (juce::Graphics& g, const juce::String& sty
         g.setColour (juce::Colours::black.withAlpha (0.05f));
         for (float q = 0.2f; q < 1.0f; q += 0.16f) // the lathe's rings
             g.drawEllipse (c.x - topR * q, c.y - topR * q, topR * q * 2.0f, topR * q * 2.0f, 0.7f);
+        return;
+    }
+    if (style == "flatRibbed")
+    {
+        // Hughes & Kettner Tube Factor: a plastic knob (its colour passed as `pointer`) with a ribbed side, a ring round
+        // its flat top and a white line that runs over the edge
+        const auto side = flutedEdge (c, r, 28, 0.045f, angle);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillPath (side, juce::AffineTransform::translation (0.6f, 2.4f));
+        g.setGradientFill (juce::ColourGradient (pointer.brighter (0.3f + lift), c.x - r * 0.4f, c.y - r, pointer.darker (0.8f), c.x + r * 0.3f, c.y + r, false));
+        g.fillPath (side);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.strokePath (side, juce::PathStrokeType (0.7f));
+        const auto topR = r * 0.8f;
+        fillDisc (g, c, topR, pointer.brighter (0.18f + lift), pointer.darker (0.25f));
+        g.setColour (juce::Colours::white.withAlpha (0.28f));
+        g.drawEllipse (c.x - topR, c.y - topR, topR * 2.0f, topR * 2.0f, 1.0f);
+        line (g, c, angle, r * 0.42f, r * 0.96f, juce::jmax (2.0f, r * 0.1f), juce::Colour (0xfff7f7f4));
         return;
     }
     if (style == "flatTop")

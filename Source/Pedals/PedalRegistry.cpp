@@ -89,7 +89,12 @@
 #include "SolaSoundToneBender.h"
 #include "TestDrive.h"
 #include "Autopilot.h"
+#include "HKRotosphere.h"
+#include "HKTubeman.h"
 #include "TKOGEQ201.h"
+#include "Tech21BassDriver.h"
+#include "Tech21DoubleDrive.h"
+#include "Tech21SansAmp.h"
 #include "TubeFactor.h"
 #include "TwinDeck.h"
 #include "XXLDistortion.h"
@@ -116,7 +121,12 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<Autopilot>(),
         makeType<NoiseGate>(),
         makeType<XXLDistortion>(),
+        makeType<Tech21SansAmp>(),
+        makeType<Tech21DoubleDrive>(),
+        makeType<Tech21BassDriver>(),
         makeType<TubeFactor>(),
+        makeType<HKTubeman>(),
+        makeType<HKRotosphere>(),
         makeType<LovetoneBigCheese>(),
         makeType<LovetoneBrownSource>(),
         makeType<LovetoneMeatball>(),
