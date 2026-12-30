@@ -50,6 +50,7 @@
 #include "FenderGodzilla.h"
 #include "FenderShieldsBlender.h"
 #include "FulltoneOCD.h"
+#include "GliderFuzz.h"
 #include "IbanezDE7.h"
 #include "JHSBonsai.h"
 #include "MXRDistortion.h"
@@ -227,6 +228,7 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<DBAAbsoluteDestruction>(),
         makeType<DBASpaceBender>(),
         makeType<DBARooms>(),
+        makeType<GliderFuzz>(),
     };
     return types;
 }

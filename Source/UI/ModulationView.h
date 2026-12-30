@@ -52,6 +52,8 @@ public:
     /** An LFO's position, in cycles. */
     double getPosition (int lfo) const { return positions[(size_t) lfo]; }
     float getDepth (int source) const;
+    /** Where a control is now (0..1), with everything that moves it. */
+    float getMovedValue (int target) const;
 
     /** The menu for a control: what moves it, and what could. */
     void showMenu (int target);

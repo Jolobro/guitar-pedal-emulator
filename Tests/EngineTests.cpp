@@ -28,6 +28,7 @@
 #include "Pedals/KlonCentaur.h"
 #include "Pedals/CrowtherHotCake.h"
 #include "Pedals/FulltoneOCD.h"
+#include "Pedals/GliderFuzz.h"
 #include "Pedals/EAELongsword.h"
 #include "Pedals/MXRDistortion.h"
 #include "Pedals/MXRDynaComp.h"
@@ -1920,6 +1921,7 @@ static void opAmpRailTests()
 #include "StereoTests.inc"
 #include "TSA2Tests.inc"
 #include "DBATests.inc"
+#include "GliderFuzzTests.inc"
 
 /** Every pedal at its real size, on a board by itself, and the whole window with the browser open. */
 static int allPictures (const juce::File& folder)
@@ -1968,7 +1970,8 @@ static void runPedalGroups (int part, int parts)
                                            [] { tsa2Tests (8); }, [] { tsa2Tests (9); }, [] { tsa2Tests (10); }, [] { tsa2Tests (11); },
                                            [] { modulationTests (0); }, [] { modulationTests (1); }, [] { modulationTests (2); }, [] { modulationTests (3); }, [] { modulationTests (4); },
                                            [] { modulationTests (5); }, [] { modulationTests (6); }, [] { modulationTests (7); }, [] { modulationTests (8); }, [] { modulationTests (9); }, [] { modulationTests (10); }, [] { modulationTests (11); },
-                                           [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); } };
+                                           [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); },
+                                           gliderFuzzTests };
     for (int i = part; i < (int) groups.size(); i += parts)
     {
         const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -2043,6 +2046,13 @@ int main (int argc, char** argv)
         const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
         const int chunks = juce::jmax (1, text.fromFirstOccurrenceOf ("/", false, false).getIntValue());
         bossCompactTests (juce::jlimit (0, chunks - 1, text.getIntValue()), chunks);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--gliderfuzz")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        gliderFuzzTests();
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }

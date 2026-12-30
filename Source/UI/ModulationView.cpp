@@ -46,6 +46,15 @@ float ModulationView::getDepth (int source) const
                                                                      : PedalProcessor::lfoParamId (source, PedalProcessor::lfoDepth))->load();
 }
 
+float ModulationView::getMovedValue (int target) const
+{
+    auto value = processor.getTargetParam (target)->getValue();
+    for (int s = 0; s < kNumModSources; ++s)
+        if (processor.getLinks().has (s, target))
+            value += processor.getLinks().get (s, target) * getDepth (s) * getValue (s);
+    return juce::jlimit (0.0f, 1.0f, value);
+}
+
 void ModulationView::setMapping (int source)
 {
     if (std::exchange (mapping, source) == source)
@@ -301,16 +310,6 @@ private:
     }
 
     // ---- what moves it
-    /** Where the links have it now (0..1). */
-    float movedValue() const
-    {
-        auto value = param->getValue();
-        for (int s = 0; s < kNumModSources; ++s)
-            if (processor.getLinks().has (s, target))
-                value += processor.getLinks().get (s, target) * view.getDepth (s) * view.getValue (s);
-        return juce::jlimit (0.0f, 1.0f, value);
-    }
-
     void modulationMoved() override { update(); }
     void mappingChanged() override
     {
@@ -336,7 +335,7 @@ private:
         {
             const auto rest = param->getValue();
             next[(size_t) kNumModSources * 2] = rest;
-            next[(size_t) kNumModSources * 2 + 1] = style == Style::badge ? (isBusy() ? 1.0f : 0.0f) : movedValue();
+            next[(size_t) kNumModSources * 2 + 1] = style == Style::badge ? (isBusy() ? 1.0f : 0.0f) : view.getMovedValue (target);
         }
         next.back() = (float) view.getMapping();
         const auto differs = [&] { for (size_t i = 0; i < next.size(); ++i) if (std::abs (next[i] - seen[i]) > 0.004f) return true; return false; };
@@ -353,7 +352,7 @@ private:
             return processor.isFlipped (target);
         const auto* selector = dynamic_cast<const RotarySwitch*> (control.getComponent());
         const auto positions = selector != nullptr ? selector->count() : 3;
-        return rotaryIndex (movedValue(), positions) != rotaryIndex (param->getValue(), positions);
+        return rotaryIndex (view.getMovedValue (target), positions) != rotaryIndex (param->getValue(), positions);
     }
 
     // ---- how it looks
@@ -400,7 +399,7 @@ private:
         if (nth > 0)
             return;
         // where it is now
-        const auto now = movedValue();
+        const auto now = view.getMovedValue (target);
         const auto dot = style == Style::ring ? centre.getPointOnCircumference (radius + out, angleAt (now))
                        : style == Style::barUp ? juce::Point<float> (area.getRight() + out, placeAt (now)) : juce::Point<float> (placeAt (now), area.getBottom() + out);
         g.setColour (juce::Colours::black.withAlpha (0.8f));
