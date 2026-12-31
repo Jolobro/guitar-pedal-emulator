@@ -52,6 +52,11 @@ target_sources(PedalEmulator PRIVATE
     Source/UI/DewPointFace.cpp
     Source/UI/GliderFuzzFace.cpp
     Source/UI/SkywaveFace.cpp
+    Source/UI/LivingFace.cpp
+    Source/UI/ThinIceFace.cpp
+    Source/UI/MurmurationFace.cpp
+    Source/UI/TwelveClocksFace.cpp
+    Source/UI/AllClearFace.cpp
     Source/UI/BoardComponent.cpp
     Source/UI/LevelMeter.cpp
     Source/UI/ModStrip.cpp
@@ -63,7 +68,8 @@ target_sources(PedalEmulator PRIVATE
 
 target_include_directories(PedalEmulator PRIVATE Source)
 
-# Panel artwork (The Autopilot's drawing, remade by Tools/AutopilotArt/render.sh; Dew Point's pictures, by Tools/DewPoint/render.sh)
+# Panel artwork (The Autopilot's drawing, remade by Tools/AutopilotArt/render.sh; Dew Point's pictures, by Tools/DewPoint/render.sh; the names of
+# four pedals, by Tools/Originals/names.sh)
 juce_add_binary_data(PanelArt SOURCES
     Source/Art/autopilot_base.jpg
     Source/Art/autopilot_lit.jpg
@@ -74,7 +80,11 @@ juce_add_binary_data(PanelArt SOURCES
     Source/Art/dewpoint_base.jpg
     Source/Art/dewpoint_deep.jpg
     Source/Art/dewpoint_gloomy.jpg
-    Source/Art/dewpoint_sprites.png)
+    Source/Art/dewpoint_sprites.png
+    Source/Art/name_thinice.png
+    Source/Art/name_murmuration.png
+    Source/Art/name_twelveclocks.png
+    Source/Art/name_allclear.png)
 
 target_compile_definitions(PedalEmulator PUBLIC
     JUCE_WEB_BROWSER=0

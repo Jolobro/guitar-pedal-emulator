@@ -100,11 +100,14 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "moogmf103s", "Modulation" },
         { "moogmf108s", "Modulation" },
         { "skywave", "Modulation" },
+        { "twelveclocks", "Modulation" },
 
         { "digitechwhammy", "Pitch" },
+        { "allclear", "Pitch" },
         { "moogmf107s", "Pitch" },
 
         { "ibanezde7", "Delay" },
+        { "murmuration", "Delay" },
         { "ehxdeluxememoryman", "Delay" },
         { "sibechodrive", "Delay" },
         { "mtlasmcountto5", "Delay" },
@@ -120,6 +123,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "line6am4", "Overdrive" },
 
         { "afterglow", "Reverb" },
+        { "thinice", "Reverb" },
         { "dbarooms", "Reverb" },
         { "yamahaspx90er2", "Reverb" },
 

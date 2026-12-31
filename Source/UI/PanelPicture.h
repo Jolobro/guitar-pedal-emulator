@@ -66,6 +66,9 @@ public:
             draw (into);
             stale.clear();
         }
+        // It has just the pixels that are wanted, but on a zoomed board they rarely fall on the screen's own. Blending neighbours to
+        // make up for that takes up to ten times as long, and all it does is blur them.
+        g.setImageResamplingQuality (juce::approximatelyEqual (scale, scaleOfImage) ? juce::Graphics::lowResamplingQuality : juce::Graphics::mediumResamplingQuality);
         g.setOpacity (1.0f);
         g.drawImageTransformed (image, juce::AffineTransform::scale (1.0f / scaleOfImage));
     }

@@ -1,0 +1,18 @@
+// The panels of Thin Ice, Murmuration, Twelve Clocks and All Clear. Included by PedalPanels.cpp inside its anonymous namespace.
+// Everything on them is drawn and laid out by LivingFace.cpp and by each pedal's own ...Face.cpp.
+static PanelDesign livingPanel (std::unique_ptr<juce::Component> (*makeFace) (PedalProcessor&, int), void (*drawBackdrop) (juce::Graphics&))
+{
+    PanelDesign d;
+    d.width = livingWidth;
+    d.height = livingHeight;
+    d.outline.addRoundedRectangle (1.0f, 1.0f, (float) livingWidth - 2.0f, (float) livingHeight - 2.0f, 14.0f);
+    d.screws = false;
+    d.showLed = false;
+    d.art = [drawBackdrop] (juce::Graphics& g, Rect) { drawBackdrop (g); };
+    d.face = makeFace;
+    return d;
+}
+static PanelDesign thinIcePanel() { return livingPanel (makeThinIceFace, drawThinIceBackdrop); }
+static PanelDesign murmurationPanel() { return livingPanel (makeMurmurationFace, drawMurmurationBackdrop); }
+static PanelDesign twelveClocksPanel() { return livingPanel (makeTwelveClocksFace, drawTwelveClocksBackdrop); }
+static PanelDesign allClearPanel() { return livingPanel (makeAllClearFace, drawAllClearBackdrop); }

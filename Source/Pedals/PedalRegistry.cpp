@@ -88,6 +88,10 @@
 #include "OxfordDrive.h"
 #include "RogerMayer.h"
 #include "Skywave.h"
+#include "ThinIce.h"
+#include "Murmuration.h"
+#include "TwelveClocks.h"
+#include "AllClear.h"
 #include "SmallsoundBigsoundMini.h"
 #include "SolaSoundToneBender.h"
 #include "TestDrive.h"
@@ -243,6 +247,10 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<GliderFuzz>(),
         makeType<Skywave>(),
         makeType<DewPoint>(),
+        makeType<ThinIce>(),
+        makeType<Murmuration>(),
+        makeType<TwelveClocks>(),
+        makeType<AllClear>(),
     };
     return types;
 }
@@ -273,6 +281,8 @@ bool canSoundByItself (int typeIndex)
         "dewpoint",
         // reverbs
         "afterglow", "bossrv6", "yamahaspx90er2", "dbarooms",
+        // a lake, a flock of echoes, a chord that hangs in the air while time stands still, and a wheel that takes its time to stop
+        "thinice", "murmuration", "twelveclocks", "allclear",
         // feedback loops
         "dbatsa2"
     };

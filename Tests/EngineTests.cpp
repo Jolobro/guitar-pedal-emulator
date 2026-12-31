@@ -35,6 +35,11 @@
 #include "Pedals/FulltoneOCD.h"
 #include "Pedals/GliderFuzz.h"
 #include "Pedals/Skywave.h"
+#include "Pedals/ThinIce.h"
+#include "Pedals/Murmuration.h"
+#include "Pedals/TwelveClocks.h"
+#include "Pedals/AllClear.h"
+#include "UI/LivingFace.h"
 #include "Pedals/EAELongsword.h"
 #include "Pedals/MXRDistortion.h"
 #include "Pedals/MXRDynaComp.h"
@@ -1932,6 +1937,16 @@ static void opAmpRailTests()
 #include "GliderFuzzTests.inc"
 #include "SkywaveTests.inc"
 #include "DewPointTests.inc"
+#include "OriginalsCommon.inc"
+#include "ThinIceTests.inc"
+#include "MurmurationTests.inc"
+#include "TwelveClocksTests.inc"
+#include "AllClearTests.inc"
+
+/** The pedals from the listening page, by id. */
+struct Original { const char* id; void (*tests) (int); int parts; const originals::Suspect* suspect; };
+static const std::array<Original, 4> theOriginals { Original { "thinice", thinIceTests, thinIceTestParts, &thinicetests::pedal }, Original { "murmuration", murmurationTests, murmurationTestParts, &murmurationtests::pedal },
+                                                    Original { "twelveclocks", twelveClocksTests, twelveClocksTestParts, &twelveclockstests::pedal }, Original { "allclear", allClearTests, allClearTestParts, &allcleartests::pedal } };
 
 /** Every pedal at its real size, on a board by itself, and the whole window with the browser open. */
 static int allPictures (const juce::File& folder)
@@ -1973,7 +1988,7 @@ static int allPictures (const juce::File& folder)
 /** The per-pedal tests: those numbered part, part + parts, part + 2 * parts... */
 static void runPedalGroups (int part, int parts)
 {
-    const std::vector<void (*)()> groups { [] { boardTests (0); }, [] { boardTests (1); }, [] { boardTests (2); }, [] { boardTests (3); }, [] { boardTests (4); }, boardUiTests, lovetoneTests, [] { classicPedalTests (0, 4); }, [] { classicPedalTests (1, 4); },
+    std::vector<std::function<void()>> groups { [] { boardTests (0); }, [] { boardTests (1); }, [] { boardTests (2); }, [] { boardTests (3); }, [] { boardTests (4); }, boardUiTests, lovetoneTests, [] { classicPedalTests (0, 4); }, [] { classicPedalTests (1, 4); },
                                            [] { classicPedalTests (2, 4); }, [] { classicPedalTests (3, 4); }, fuzzFactoryTests, ehxModulationTests, memoryManTests, muffulettaTests, packRatTests, bonsaiTests, hotCakeTests, ocdTests, longswordTests, mxrDistortionTests, dod250Tests, dod440Tests, dodGonkulatorTests, dynaCompTests, valveDriveTests, multiDriveTests, varidriveTests, [] { hkTech21Tests (0); }, [] { hkTech21Tests (1); }, [] { hkTech21Tests (2); }, [] { hkTech21Tests (3); }, [] { hkTech21Tests (4); }, wahTests, mxrPhaserTests, [] { bossCompactTests (0, 4); }, [] { bossCompactTests (1, 4); }, [] { bossCompactTests (2, 4); }, [] { bossCompactTests (3, 4); }, [] { ce1Tests (0); }, [] { ce1Tests (1); }, [] { ce1Tests (2); }, [] { echodriveTests (0); }, [] { echodriveTests (1); }, [] { echodriveTests (2); }, [] { echodriveTests (3); }, carlMartinTests, doubleMuffTests, oxfordTests, klonTests, hm2Tests, godzillaTests, whammyTests, dropTuneTests, shieldsBlenderTests, autopilotTests, eq201Tests, ssbsMiniTests, moogTests, flexProTests, [] { reelTests(); }, opAmpRailTests, cloverTests, spx90Tests, [] { dl4Tests (0); }, [] { dl4Tests (1); }, [] { dl4Tests (2); }, [] { dl4Tests (3); }, [] { line6FoursTests (0); }, [] { line6FoursTests (1); }, [] { line6FoursTests (2); }, [] { line6FoursTests (3); },
                                            [] { stereoTests (0, 8); }, [] { stereoTests (1, 8); }, [] { stereoTests (2, 8); }, [] { stereoTests (3, 8); }, [] { stereoTests (4, 8); }, [] { stereoTests (5, 8); }, [] { stereoTests (6, 8); }, [] { stereoTests (7, 8); },
                                            [] { tsa2Tests (0); }, [] { tsa2Tests (1); }, [] { tsa2Tests (2); }, [] { tsa2Tests (3); }, [] { tsa2Tests (4); }, [] { tsa2Tests (5); }, [] { tsa2Tests (6); }, [] { tsa2Tests (7); },
@@ -1983,6 +1998,9 @@ static void runPedalGroups (int part, int parts)
                                            [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); },
                                            gliderFuzzTests, [] { skywaveTests (0); }, [] { skywaveTests (1); }, [] { skywaveTests (2); }, [] { skywaveTests (3); },
                                            [] { dewPointTests (0); }, [] { dewPointTests (1); }, [] { dewPointTests (2); }, [] { dewPointTests (3); }, [] { dewPointTests (4); }, [] { dewPointTests (5); } };
+    for (const auto& pedal : theOriginals)
+        for (int which = 0; which < pedal.parts; ++which)
+            groups.push_back ([&pedal, which] { pedal.tests (which); });
     for (int i = part; i < (int) groups.size(); i += parts)
     {
         const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -2085,6 +2103,22 @@ int main (int argc, char** argv)
         dewPointTests (arg.contains ("=") ? arg.fromFirstOccurrenceOf ("=", false, false).getIntValue() : -1);
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
+    }
+    for (const auto& pedal : theOriginals)
+    {
+        const juce::String arg (argc >= 2 ? argv[1] : ""), flag ("--" + juce::String (pedal.id));
+        if (arg == flag || arg.startsWith (flag + "=")) // --thinice, or --thinice=2 for one part
+        {
+            juce::ScopedJuceInitialiser_GUI juce;
+            pedal.tests (arg.contains ("=") ? arg.fromFirstOccurrenceOf ("=", false, false).getIntValue() : -1);
+            std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+            return failures == 0 ? 0 : 1;
+        }
+        if (argc >= 6 && arg == "--living" && juce::String (argv[2]) == pedal.id) // --living thinice out.png 4 6 [hold] [2]: its panel after 6 s of its 5th sound
+        {
+            juce::ScopedJuceInitialiser_GUI juce;
+            return originals::livingPicture (*pedal.suspect, juce::StringArray (argv + 3, argc - 3));
+        }
     }
     if (argc >= 2 && juce::String (argv[1]) == "--gliderfuzz")
     {
