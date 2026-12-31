@@ -966,7 +966,7 @@ void everyControl()
                 menuless.add (info.id + " " + p.getTargetName (target));
         }
         for (int k = 0; k < (int) info.knobs.size(); ++k)
-            if (targets.count (T::knob (0, k)) == 0)
+            if (targets.count (T::knob (0, k)) == 0 && ! info.knobs[(size_t) k].isText)
                 unmapped.add (info.id + ": " + info.knobs[(size_t) k].name);
         if (targets.count (T::onOff (0)) == 0)
             unmapped.add (info.id + ": on/off");

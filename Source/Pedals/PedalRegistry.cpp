@@ -86,6 +86,7 @@
 #include "NoiseGate.h"
 #include "OxfordDrive.h"
 #include "RogerMayer.h"
+#include "Skywave.h"
 #include "SmallsoundBigsoundMini.h"
 #include "SolaSoundToneBender.h"
 #include "TestDrive.h"
@@ -239,6 +240,7 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<DBASpaceBender>(),
         makeType<DBARooms>(),
         makeType<GliderFuzz>(),
+        makeType<Skywave>(),
     };
     return types;
 }
@@ -263,8 +265,8 @@ bool canSoundByItself (int typeIndex)
         "line6dl4", "mtlasmcountto5", "chaseblissmood", "chaseblissbadmood", "chaseblisslostfound", "eqdrainbowmachine",
         // fuzzes that go on once a note has set them off
         "zvexfuzzfactory", "zvexfuzzfactory7", "devievershoegazer",
-        // a chorus that howls
-        "dbaspacebender",
+        // a chorus and a vibe that howl
+        "dbaspacebender", "skywave",
         // reverbs
         "afterglow", "bossrv6", "yamahaspx90er2", "dbarooms",
         // feedback loops

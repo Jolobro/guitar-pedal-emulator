@@ -12,3 +12,4 @@ Tools/tubefactor/__pycache__/
 build-*/
 Tools/oxford/*.dylib
 Tools/oxford/__pycache__/
+Skywave Demo/

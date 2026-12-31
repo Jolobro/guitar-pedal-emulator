@@ -61,6 +61,9 @@ struct KnobSpec
     std::vector<juce::String> rotaryNames {};
     /** What the control does, shown (after its name) when the mouse rests on it or its light. */
     juce::String help {};
+    /** Holds a few letters of something that's typed in (Skywave's message). It's saved and undone like any other, but
+        the panel has no knob for it, so nothing can be mapped to it. */
+    bool isText = false;
 };
 
 /** Which position a rotary selector with numPositions positions is in, from its 0..1 value. */

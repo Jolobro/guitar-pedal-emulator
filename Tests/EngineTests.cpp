@@ -34,6 +34,7 @@
 #include "Pedals/CrowtherHotCake.h"
 #include "Pedals/FulltoneOCD.h"
 #include "Pedals/GliderFuzz.h"
+#include "Pedals/Skywave.h"
 #include "Pedals/EAELongsword.h"
 #include "Pedals/MXRDistortion.h"
 #include "Pedals/MXRDynaComp.h"
@@ -1929,6 +1930,7 @@ static void opAmpRailTests()
 #include "TSA2Tests.inc"
 #include "DBATests.inc"
 #include "GliderFuzzTests.inc"
+#include "SkywaveTests.inc"
 
 /** Every pedal at its real size, on a board by itself, and the whole window with the browser open. */
 static int allPictures (const juce::File& folder)
@@ -1978,7 +1980,7 @@ static void runPedalGroups (int part, int parts)
                                            [] { modulationTests (0); }, [] { modulationTests (1); }, [] { modulationTests (2); }, [] { modulationTests (3); }, [] { modulationTests (4); },
                                            [] { modulationTests (5); }, [] { modulationTests (6); }, [] { modulationTests (7); }, [] { modulationTests (8); }, [] { modulationTests (9); }, [] { modulationTests (10); }, [] { modulationTests (11); },
                                            [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); },
-                                           gliderFuzzTests };
+                                           gliderFuzzTests, [] { skywaveTests (0); }, [] { skywaveTests (1); }, [] { skywaveTests (2); }, [] { skywaveTests (3); } };
     for (int i = part; i < (int) groups.size(); i += parts)
     {
         const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -2063,6 +2065,14 @@ int main (int argc, char** argv)
         const auto text = juce::String (argv[1]).fromFirstOccurrenceOf ("=", false, false);
         const int chunks = juce::jmax (1, text.fromFirstOccurrenceOf ("/", false, false).getIntValue());
         bossCompactTests (juce::jlimit (0, chunks - 1, text.getIntValue()), chunks);
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && juce::String (argv[1]).startsWith ("--skywave")) // --skywave, or --skywave=2 for one part (0 to 3)
+    {
+        const juce::String arg (argv[1]);
+        juce::ScopedJuceInitialiser_GUI juce;
+        skywaveTests (arg.contains ("=") ? arg.fromFirstOccurrenceOf ("=", false, false).getIntValue() : -1);
         std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
         return failures == 0 ? 0 : 1;
     }

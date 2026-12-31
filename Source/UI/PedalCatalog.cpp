@@ -99,6 +99,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "moogmf102s", "Modulation" },
         { "moogmf103s", "Modulation" },
         { "moogmf108s", "Modulation" },
+        { "skywave", "Modulation" },
 
         { "digitechwhammy", "Pitch" },
         { "moogmf107s", "Pitch" },
