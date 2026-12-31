@@ -49,6 +49,7 @@ target_sources(PedalEmulator PRIVATE
     Source/UI/PedalComponent.cpp
     Source/UI/PedalPanels.cpp
     Source/UI/AutopilotFace.cpp
+    Source/UI/DewPointFace.cpp
     Source/UI/GliderFuzzFace.cpp
     Source/UI/SkywaveFace.cpp
     Source/UI/BoardComponent.cpp
@@ -62,14 +63,18 @@ target_sources(PedalEmulator PRIVATE
 
 target_include_directories(PedalEmulator PRIVATE Source)
 
-# Panel artwork (The Autopilot's drawing; remade by Tools/AutopilotArt/render.sh)
+# Panel artwork (The Autopilot's drawing, remade by Tools/AutopilotArt/render.sh; Dew Point's pictures, by Tools/DewPoint/render.sh)
 juce_add_binary_data(PanelArt SOURCES
     Source/Art/autopilot_base.jpg
     Source/Art/autopilot_lit.jpg
     Source/Art/autopilot_door.png
     Source/Art/autopilot_knobs.png
     Source/Art/autopilot_glyphs.png
-    Source/Art/autopilot_picture.png)
+    Source/Art/autopilot_picture.png
+    Source/Art/dewpoint_base.jpg
+    Source/Art/dewpoint_deep.jpg
+    Source/Art/dewpoint_gloomy.jpg
+    Source/Art/dewpoint_sprites.png)
 
 target_compile_definitions(PedalEmulator PUBLIC
     JUCE_WEB_BROWSER=0

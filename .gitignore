@@ -13,3 +13,4 @@ build-*/
 Tools/oxford/*.dylib
 Tools/oxford/__pycache__/
 Skywave Demo/
+Dew Point Demo/

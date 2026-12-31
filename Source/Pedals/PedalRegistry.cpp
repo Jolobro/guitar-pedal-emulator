@@ -16,6 +16,7 @@
 #include "CleanBoost.h"
 #include "CrowtherHotCake.h"
 #include "DeviEverShoegazer.h"
+#include "DewPoint.h"
 #include "DigiTechWhammy.h"
 #include "DBAAbsoluteDestruction.h"
 #include "DBAFuzzWar.h"
@@ -241,6 +242,7 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<DBARooms>(),
         makeType<GliderFuzz>(),
         makeType<Skywave>(),
+        makeType<DewPoint>(),
     };
     return types;
 }
@@ -267,6 +269,8 @@ bool canSoundByItself (int typeIndex)
         "zvexfuzzfactory", "zvexfuzzfactory7", "devievershoegazer",
         // a chorus and a vibe that howl
         "dbaspacebender", "skywave",
+        // a choir, echoes and birds
+        "dewpoint",
         // reverbs
         "afterglow", "bossrv6", "yamahaspx90er2", "dbarooms",
         // feedback loops

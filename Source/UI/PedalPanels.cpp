@@ -1,4 +1,5 @@
 #include "AutopilotFace.h"
+#include "DewPointFace.h"
 #include "GliderFuzzFace.h"
 #include "SkywaveFace.h"
 #include "PanelFonts.h"
@@ -1857,6 +1858,7 @@ static PanelDesign countTo5()
 #include "AutopilotPanel.inc"
 #include "GliderFuzzPanel.inc"
 #include "SkywavePanel.inc"
+#include "DewPointPanel.inc"
 #include "TKOGPanels.inc"
 #include "SSBSPanels.inc"
 #include "FairfieldPanels.inc"
@@ -2011,6 +2013,7 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "dbarooms", roomsPanel },
         { "gliderfuzz", gliderFuzzPanel },
         { "skywave", skywavePanel },
+        { "dewpoint", dewPointPanel },
     };
     static const auto designs = []
     {

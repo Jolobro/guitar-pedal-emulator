@@ -124,6 +124,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "yamahaspx90er2", "Reverb" },
 
         { "chaseblisslostfound", "Multi-Effect" },
+        { "dewpoint", "Multi-Effect" },
         { "twindeck", "Modulation" },
         { "chaseblissbadmood", "Delay" },
 
