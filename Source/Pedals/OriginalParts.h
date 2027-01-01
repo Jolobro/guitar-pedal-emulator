@@ -8,8 +8,8 @@
 #include <cstdint>
 
 /** What Jonah Audio's own pedals share that were designed on listening pages: Thin Ice, Murmuration, Twelve Clocks and All Clear on the
-    first (Tools/Originals), Fault Line, Porch Light and Heliopause on the second (Tools/Originals2). Each of them takes one real thing
-    literally. The user kept every sound the pages' engines made, so the tests hold these pedals to them. Don't retune them. */
+    first (Tools/Originals), Fault Line, Porch Light and Heliopause on the second (Tools/Originals2), and Wax & Wane on the third
+    (Tools/Originals3). Each of them takes one real thing literally. The user kept every sound the pages' engines made, so the tests hold these pedals to them. Don't retune them. */
 namespace pe::original
 {
 constexpr double twoPi = juce::MathConstants<double>::twoPi;

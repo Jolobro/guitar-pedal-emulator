@@ -19,3 +19,4 @@ static PanelDesign allClearPanel() { return livingPanel (makeAllClearFace, drawA
 static PanelDesign faultLinePanel() { return livingPanel (makeFaultLineFace, drawFaultLineBackdrop); }
 static PanelDesign porchLightPanel() { return livingPanel (makePorchLightFace, drawPorchLightBackdrop); }
 static PanelDesign heliopausePanel() { return livingPanel (makeHeliopauseFace, drawHeliopauseBackdrop); }
+static PanelDesign waxAndWanePanel() { return livingPanel (makeWaxAndWaneFace, drawWaxAndWaneBackdrop); }

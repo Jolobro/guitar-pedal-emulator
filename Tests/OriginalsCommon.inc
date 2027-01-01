@@ -405,7 +405,8 @@ void panelChecks (const Suspect& s, double leastMovement)
     check (live > leastMovement && idle > leastMovement, "the picture moves with the sound (by " + String (live, 2) + ", and " + String (idle, 2) + " by itself while nothing plays; " + String (off, 2) + " with the pedal off)");
 }
 
-/** PedalTests --living ID OUT.png SOUND SECONDS [hold] [SCALE]: the panel while it plays one of its sounds (a number, from 0). */
+/** PedalTests --living ID OUT.png SOUND SECONDS [hold|off] [SCALE]: the panel while it plays one of its sounds (a number, from 0), with the right stomp
+    switch held, or switched off. */
 int livingPicture (const Suspect& s, const juce::StringArray& args)
 {
     Panel panel (s);
@@ -419,6 +420,11 @@ int livingPicture (const Suspect& s, const juce::StringArray& args)
         k[(size_t) s.hold] = 1.0f;
         panel.set (k);
         panel.run (24, true);
+    }
+    if (args[3] == "off")
+    {
+        panel.p.apvts.getParameter (PedalProcessor::bypassParamId (0))->setValueNotifyingHost (1.0f);
+        panel.run (30, true);
     }
     const auto scale = args[args.size() - 1].getFloatValue();
     juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (args[0]));

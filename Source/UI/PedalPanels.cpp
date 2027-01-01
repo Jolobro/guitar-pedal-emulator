@@ -2030,6 +2030,7 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "faultline", faultLinePanel },
         { "porchlight", porchLightPanel },
         { "heliopause", heliopausePanel },
+        { "waxandwane", waxAndWanePanel },
     };
     static const auto designs = []
     {

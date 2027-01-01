@@ -62,6 +62,7 @@ target_sources(PedalEmulator PRIVATE
     Source/UI/FaultLineFace.cpp
     Source/UI/PorchLightFace.cpp
     Source/UI/HeliopauseFace.cpp
+    Source/UI/WaxAndWaneFace.cpp
     Source/UI/BoardComponent.cpp
     Source/UI/LevelMeter.cpp
     Source/UI/ModStrip.cpp
@@ -74,7 +75,7 @@ target_sources(PedalEmulator PRIVATE
 target_include_directories(PedalEmulator PRIVATE Source)
 
 # Panel artwork (The Autopilot's drawing, remade by Tools/AutopilotArt/render.sh; Dew Point's pictures, by Tools/DewPoint/render.sh; the names of
-# Jonah Audio's own pedals, by names.sh in Tools/Originals and Tools/Originals2)
+# Jonah Audio's own pedals, by names.sh in Tools/Originals, Originals2 and Originals3)
 juce_add_binary_data(PanelArt SOURCES
     Source/Art/autopilot_base.jpg
     Source/Art/autopilot_lit.jpg
@@ -109,7 +110,8 @@ juce_add_binary_data(PanelArt SOURCES
     Source/Art/name_allclear.png
     Source/Art/name_faultline.png
     Source/Art/name_porchlight.png
-    Source/Art/name_heliopause.png)
+    Source/Art/name_heliopause.png
+    Source/Art/name_waxandwane.png)
 
 target_compile_definitions(PedalEmulator PUBLIC
     JUCE_WEB_BROWSER=0

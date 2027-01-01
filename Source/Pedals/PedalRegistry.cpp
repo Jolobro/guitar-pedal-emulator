@@ -97,6 +97,7 @@
 #include "FaultLine.h"
 #include "PorchLight.h"
 #include "Heliopause.h"
+#include "WaxAndWane.h"
 #include "SmallsoundBigsoundMini.h"
 #include "SolaSoundToneBender.h"
 #include "TestDrive.h"
@@ -261,6 +262,7 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<FaultLine>(),
         makeType<PorchLight>(),
         makeType<Heliopause>(),
+        makeType<WaxAndWane>(),
     };
     return types;
 }

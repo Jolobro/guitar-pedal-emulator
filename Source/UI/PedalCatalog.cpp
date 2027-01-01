@@ -104,6 +104,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "skywave", "Modulation" },
         { "twelveclocks", "Modulation" },
         { "porchlight", "Modulation" },
+        { "waxandwane", "Modulation" },
 
         { "digitechwhammy", "Pitch" },
         { "allclear", "Pitch" },
