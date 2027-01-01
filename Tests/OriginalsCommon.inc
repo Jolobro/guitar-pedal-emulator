@@ -1,5 +1,6 @@
-// What the tests of Thin Ice, Murmuration, Twelve Clocks and All Clear share: the pedals that Jonah Audio designed on one listening page.
-// Included by EngineTests.cpp before them (uses its helpers). The page's engine and the script that makes the numbers are in Tools/Originals.
+// What the tests of the pedals share that Jonah Audio designed on listening pages: Thin Ice, Murmuration, Twelve Clocks and All Clear on the first,
+// Fault Line, Porch Light and Heliopause on the second. Included by EngineTests.cpp before them (uses its helpers). Each page's engine and the
+// script that makes the numbers are in Tools/Originals and Tools/Originals2.
 
 #include "Pedals/OriginalParts.h"
 

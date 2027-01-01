@@ -2024,6 +2024,9 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "murmuration", murmurationPanel },
         { "twelveclocks", twelveClocksPanel },
         { "allclear", allClearPanel },
+        { "faultline", faultLinePanel },
+        { "porchlight", porchLightPanel },
+        { "heliopause", heliopausePanel },
     };
     static const auto designs = []
     {

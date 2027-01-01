@@ -37,7 +37,7 @@ public:
         using namespace original;
         std::vector<KnobSpec> knobs {
             { "Weight",   0.48f, [] (float v) { return timeText (weightSeconds (v)); } },
-            { "Town",     0.0f, [] (float v) { const auto n = sirenCount (v); return n < 1.05 ? juce::String ("one siren") : juce::String (n, std::abs (n - std::round (n)) < 0.05 ? 0 : 1) + " sirens"; } },
+            { "Town",     0.0f, [] (float v) { const auto n = sirenCount (v); return n < 1.05 ? juce::String ("one siren") : (std::abs (n - std::round (n)) < 0.05 ? juce::String (nearest (n)) : juce::String (n, 1)) + " sirens"; } },
             { "Breath",   0.25f, [] (float v) { return v < 0.005f ? juce::String ("air") : v > 0.995f ? juce::String ("guitar") : juce::String (juce::roundToInt (100.0f * v)) + "% guitar"; } },
             { "Grit",     0.1f, outOfTen },
             { "Distance", 0.2f, [] (float v) { return v < 0.005f ? juce::String ("on the roof") : outOfTen (v); } },
@@ -152,130 +152,6 @@ public:
     float light (int index) const override { return juce::isPositiveAndBelow (index, (int) numLights) ? lights[(size_t) index].load (std::memory_order_relaxed) : 0.0f; }
 
 private:
-    //==============================================================================
-    /** Listens for the note, the YIN way (de Cheveigne and Kawahara, 2002): how far does the sound have to be moved to land on itself?
-        It always listens at 11025 Hz, which is every fourth sample at 44.1 kHz: which note it picks out of a chord depends on that. */
-    class NoteEar
-    {
-    public:
-        void prepare (double sampleRate) noexcept
-        {
-            perSample = juce::jmin (1.0, rate / sampleRate);
-            dull = original::shareAtHz (950.0, sampleRate);
-            reset();
-        }
-
-        void reset() noexcept
-        {
-            ring.fill (0.0f);
-            at = waited = 0;
-            due = low1 = low2 = hz = 0.0;
-            last = {};
-        }
-
-        void hear (double x) noexcept
-        {
-            const auto before = low2;
-            low1 += (x - low1) * dull;
-            low2 += (low1 - low2) * dull;
-            due += perSample;
-            if (due < 1.0)
-                return;
-            due -= 1.0;
-            ring[(size_t) at] = (float) (low2 - (low2 - before) * due / perSample); // (it was due between the last two samples)
-            at = (at + 1) % ringLength;
-            if (++waited >= 48) // about every 4 ms
-            {
-                waited = 0;
-                find();
-            }
-        }
-
-        double hz = 0.0; // the note, or 0 before there was any
-
-    private:
-        void find() noexcept
-        {
-            constexpr int length = window + longest + 2;
-            auto power = 0.0;
-            for (int i = 0; i < length; ++i)
-            {
-                const auto v = ring[(size_t) ((at - length + i + ringLength) % ringLength)];
-                line[(size_t) i] = v;
-                power += (double) v * v;
-            }
-            if (power / length < 1.0e-6)
-                return;
-
-            // how badly it fits when it's moved by so many samples, compared with all the shorter moves
-            auto sum = 0.0;
-            for (int t = 1; t <= longest + 1; ++t)
-            {
-                const auto d = difference (line.data(), line.data() + t);
-                sum += d;
-                apart[(size_t) t] = sum > 0.0 ? (float) (d * t / sum) : 1.0f;
-            }
-            // the first move that fits well, or else the one that fits best
-            int best = 0;
-            auto least = 9.0;
-            for (int t = shortest; t <= longest; ++t)
-            {
-                const auto d = (double) apart[(size_t) t];
-                const bool fits = d < 0.16 && d <= apart[(size_t) (t - 1)] && d < apart[(size_t) (t + 1)];
-                if (fits || (d < least && t > shortest))
-                {
-                    least = d;
-                    best = t;
-                }
-                if (fits)
-                    break;
-            }
-            if (best == 0 || least > 0.42)
-                return;
-
-            const auto a = (double) apart[(size_t) (best - 1)], b = (double) apart[(size_t) best], c = (double) apart[(size_t) (best + 1)], bend = a - 2.0 * b + c;
-            const auto found = rate / (best + (bend > 1.0e-9 ? juce::jlimit (-0.5, 0.5, 0.5 * (a - c) / bend) : 0.0));
-            if (least > 0.2 && hz > 0.0 && std::abs (std::log2 (found / hz)) > 0.2)
-                return; // not sure, and far from where we were
-
-            // of the last three, the one in the middle: a single slip doesn't count
-            last = { last[1], last[2], found };
-            if (const auto middle = juce::jmax (juce::jmin (last[0], last[1]), juce::jmin (juce::jmax (last[0], last[1]), last[2])); middle > 0.0)
-                hz = middle;
-        }
-
-        /** All squared differences, added up: in sixteen sums side by side, so that the compiler can work out several at once. */
-        static double difference (const float* a, const float* b) noexcept
-        {
-            constexpr int lanes = 16, whole = window / lanes * lanes;
-            std::array<double, (size_t) lanes> sums {};
-            for (int i = 0; i < whole; i += lanes)
-                for (int k = 0; k < lanes; ++k)
-                {
-                    const auto e = (double) a[i + k] - (double) b[i + k];
-                    sums[(size_t) k] += e * e;
-                }
-            for (int i = whole; i < window; ++i)
-            {
-                const auto e = (double) a[i] - (double) b[i];
-                sums[(size_t) (i - whole)] += e * e;
-            }
-            auto sum = 0.0;
-            for (const auto v : sums)
-                sum += v;
-            return sum;
-        }
-
-        static constexpr double rate = 11025.0;
-        static constexpr int ringLength = 1024, window = 170, longest = (int) (rate / 72.0), shortest = (int) (rate / 1050.0); // 72 Hz to 1050
-        std::array<float, (size_t) ringLength> ring {};
-        std::array<float, (size_t) (window + longest + 2)> line {};
-        std::array<float, (size_t) (longest + 2)> apart {};
-        double perSample = 0.25, due = 0.0, dull = 0.0, low1 = 0.0, low2 = 0.0;
-        int at = 0, waited = 0;
-        std::array<double, 3> last {};
-    };
-
     //==============================================================================
     /** What the sirens blow into, one for each side. We hear how the flow of air changes, through a horn's resonances. */
     class Horn
@@ -546,7 +422,7 @@ private:
     bool fresh = true;
     Controls now;
 
-    NoteEar ear;
+    original::NoteEar ear;
     double loudest = 0.0, level = 0.0, blow = 0.0; // the loudest sample of this step, how hard the guitar is played, and how hard the sirens blow
     bool isPlaying = false;
     static constexpr int notesKept = 512;

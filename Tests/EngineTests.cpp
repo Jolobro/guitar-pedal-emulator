@@ -39,6 +39,9 @@
 #include "Pedals/Murmuration.h"
 #include "Pedals/TwelveClocks.h"
 #include "Pedals/AllClear.h"
+#include "Pedals/FaultLine.h"
+#include "Pedals/PorchLight.h"
+#include "Pedals/Heliopause.h"
 #include "UI/LivingFace.h"
 #include "Pedals/EAELongsword.h"
 #include "Pedals/MXRDistortion.h"
@@ -1943,11 +1946,16 @@ static void opAmpRailTests()
 #include "MurmurationTests.inc"
 #include "TwelveClocksTests.inc"
 #include "AllClearTests.inc"
+#include "FaultLineTests.inc"
+#include "PorchLightTests.inc"
+#include "HeliopauseTests.inc"
 
-/** The pedals from the listening page, by id. */
+/** The pedals from the listening pages, by id. */
 struct Original { const char* id; void (*tests) (int); int parts; const originals::Suspect* suspect; };
-static const std::array<Original, 4> theOriginals { Original { "thinice", thinIceTests, thinIceTestParts, &thinicetests::pedal }, Original { "murmuration", murmurationTests, murmurationTestParts, &murmurationtests::pedal },
-                                                    Original { "twelveclocks", twelveClocksTests, twelveClocksTestParts, &twelveclockstests::pedal }, Original { "allclear", allClearTests, allClearTestParts, &allcleartests::pedal } };
+static const std::array<Original, 7> theOriginals { Original { "thinice", thinIceTests, thinIceTestParts, &thinicetests::pedal }, Original { "murmuration", murmurationTests, murmurationTestParts, &murmurationtests::pedal },
+                                                    Original { "twelveclocks", twelveClocksTests, twelveClocksTestParts, &twelveclockstests::pedal }, Original { "allclear", allClearTests, allClearTestParts, &allcleartests::pedal },
+                                                    Original { "faultline", faultLineTests, faultLineTestParts, &faultlinetests::pedal }, Original { "porchlight", porchLightTests, porchLightTestParts, &porchlighttests::pedal },
+                                                    Original { "heliopause", heliopauseTests, heliopauseTestParts, &heliopausetests::pedal } };
 
 /** Every pedal at its real size, on a board by itself, and the whole window with the browser open. */
 static int allPictures (const juce::File& folder)

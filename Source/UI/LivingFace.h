@@ -29,7 +29,8 @@ struct LivingStyle
     int typefaceStyle = juce::Font::plain;
     float nameSize = 14.5f, settingSize = 12.5f;
 
-    /** The pedal's name as a white picture, 420 x 90 at four times its size (Source/Art/name_*.png, made by Tools/Originals/names.sh). */
+    /** The pedal's name as a white picture, 420 x 90 at four times its size (Source/Art/name_*.png, made by names.sh in Tools/Originals and
+        Tools/Originals2). */
     const char* lettering = nullptr;
     int letteringSize = 0;
     juce::Point<float> letteringAt { 6.0f, -2.0f }; // its corner on the picture

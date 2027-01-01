@@ -47,6 +47,8 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "jhsbonsai", "Overdrive" },
         { "moogmf109s", "Overdrive" },
 
+        { "faultline", "Distortion" },
+        { "heliopause", "Distortion" }, // (where Logic keeps its Bitcrusher)
         { "tech21xxl", "Distortion" },
         { "tech21sansamp", "Distortion" },
         { "marshallguvnor", "Distortion" },
@@ -101,6 +103,7 @@ juce::String effectTypeOf (const PedalInfo& info)
         { "moogmf108s", "Modulation" },
         { "skywave", "Modulation" },
         { "twelveclocks", "Modulation" },
+        { "porchlight", "Modulation" },
 
         { "digitechwhammy", "Pitch" },
         { "allclear", "Pitch" },

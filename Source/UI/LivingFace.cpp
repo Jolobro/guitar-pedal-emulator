@@ -28,6 +28,7 @@ LivingScene::LivingScene (const LivingStyle& s, int height)
     : look (s), behind ([this] (juce::Graphics& g) { drawBehind (g); }), front ([this] (juce::Graphics& g) { drawInFront (g); drawFrame (g); }), moving (*this)
 {
     setInterceptsMouseClicks (false, false); // dragging the picture drags the pedal
+    setOpaque (true);                        // it fills its whole rectangle, so the panel under it needn't be drawn again every time
     addAndMakeVisible (behind);
     addAndMakeVisible (moving);
     addAndMakeVisible (front);

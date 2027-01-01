@@ -1,0 +1,5 @@
+<!DOCTYPE html><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Grand+Hotel&family=Michroma&display=block">
+<style>body{margin:0;background:transparent;color:#fff}div{position:absolute;left:8px;white-space:nowrap;line-height:1;display:none}
+#faultline{font:400 34px "Alfa Slab One"}#faultline i{font-style:normal;position:relative;top:.13em}#porchlight{font:400 55px "Grand Hotel"}#heliopause{font:400 27px "Michroma"}</style>
+<div id="faultline">Fault <i>Line</i></div><div id="porchlight">Porch Light</div><div id="heliopause">Heliopause</div>
+<script>const d=document.getElementById(location.hash.slice(1));d.style.display='block';d.style.top=d.id==='porchlight'?'2px':d.id==='heliopause'?'14px':'8px';document.fonts.load(getComputedStyle(d).font).then(()=>{document.title=d.offsetWidth+'x'+d.offsetHeight})</script>

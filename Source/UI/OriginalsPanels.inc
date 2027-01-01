@@ -1,4 +1,4 @@
-// The panels of Thin Ice, Murmuration, Twelve Clocks and All Clear. Included by PedalPanels.cpp inside its anonymous namespace.
+// The panels of Jonah Audio's own pedals that have a moving picture on a LivingFace. Included by PedalPanels.cpp inside its anonymous namespace.
 // Everything on them is drawn and laid out by LivingFace.cpp and by each pedal's own ...Face.cpp.
 static PanelDesign livingPanel (std::unique_ptr<juce::Component> (*makeFace) (PedalProcessor&, int), void (*drawBackdrop) (juce::Graphics&))
 {
@@ -16,3 +16,6 @@ static PanelDesign thinIcePanel() { return livingPanel (makeThinIceFace, drawThi
 static PanelDesign murmurationPanel() { return livingPanel (makeMurmurationFace, drawMurmurationBackdrop); }
 static PanelDesign twelveClocksPanel() { return livingPanel (makeTwelveClocksFace, drawTwelveClocksBackdrop); }
 static PanelDesign allClearPanel() { return livingPanel (makeAllClearFace, drawAllClearBackdrop); }
+static PanelDesign faultLinePanel() { return livingPanel (makeFaultLineFace, drawFaultLineBackdrop); }
+static PanelDesign porchLightPanel() { return livingPanel (makePorchLightFace, drawPorchLightBackdrop); }
+static PanelDesign heliopausePanel() { return livingPanel (makeHeliopauseFace, drawHeliopauseBackdrop); }

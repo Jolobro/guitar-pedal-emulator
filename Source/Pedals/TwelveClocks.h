@@ -40,7 +40,7 @@ public:
         using namespace original;
         constexpr double beat = 4.0 / 2.993; // of the page's loops, at 80 beats a minute
         std::vector<KnobSpec> knobs {
-            { "Speed",  speedKnob (2.0 * beat), [] (float v) { const auto hz = speedHz (v); return juce::String (hz, hz < 9.995 ? 2 : 0) + " Hz"; } },
+            { "Speed",  speedKnob (2.0 * beat), [] (float v) { const auto hz = speedHz (v); return (hz < 9.995 ? juce::String (hz, 2) : juce::String (nearest (hz))) + " Hz"; } },
             { "Meet",   meetKnob (7.0), [] (float v) { return timeText (meetSeconds (v)); } },
             { "Depth",  1.0f, outOfTen },
             { "Strike", 0.875f, [] (float v) { const auto s = strikeOf (v); return juce::exactlyEqual (s, 0.0) ? juce::String ("swing") : (s > 0.0 ? "strike " : "swell ") + juce::String (std::abs (10.0 * s), 1); } },
