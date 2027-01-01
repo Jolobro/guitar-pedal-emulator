@@ -2,6 +2,7 @@
 #include "DeadReckoningFace.h"
 #include "DewPointFace.h"
 #include "GliderFuzzFace.h"
+#include "SayAgainFace.h"
 #include "SkywaveFace.h"
 #include "LivingFace.h"
 #include "OriginalFaces.h"
@@ -1864,6 +1865,7 @@ static PanelDesign countTo5()
 #include "OriginalsPanels.inc"
 #include "DewPointPanel.inc"
 #include "DeadReckoningPanel.inc"
+#include "SayAgainPanel.inc"
 #include "TKOGPanels.inc"
 #include "SSBSPanels.inc"
 #include "FairfieldPanels.inc"
@@ -2020,6 +2022,7 @@ const PanelDesign* findPanelDesign (const juce::String& pedalId)
         { "skywave", skywavePanel },
         { "dewpoint", dewPointPanel },
         { "deadreckoning", deadReckoningPanel },
+        { "sayagain", sayAgainPanel },
         { "thinice", thinIcePanel },
         { "murmuration", murmurationPanel },
         { "twelveclocks", twelveClocksPanel },

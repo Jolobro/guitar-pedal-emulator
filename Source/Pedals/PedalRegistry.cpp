@@ -88,6 +88,7 @@
 #include "NoiseGate.h"
 #include "OxfordDrive.h"
 #include "RogerMayer.h"
+#include "SayAgain.h"
 #include "Skywave.h"
 #include "ThinIce.h"
 #include "Murmuration.h"
@@ -252,6 +253,7 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<Skywave>(),
         makeType<DewPoint>(),
         makeType<DeadReckoning>(),
+        makeType<SayAgain>(),
         makeType<ThinIce>(),
         makeType<Murmuration>(),
         makeType<TwelveClocks>(),
@@ -289,6 +291,8 @@ bool canSoundByItself (int typeIndex)
         "dewpoint",
         // it remembers
         "deadreckoning",
+        // its echoes and its room, and notes that hang on
+        "sayagain",
         // reverbs
         "afterglow", "bossrv6", "yamahaspx90er2", "dbarooms",
         // a lake, a flock of echoes, a chord that hangs in the air while time stands still, and a wheel that takes its time to stop

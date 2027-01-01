@@ -51,6 +51,7 @@ target_sources(PedalEmulator PRIVATE
     Source/UI/AutopilotFace.cpp
     Source/UI/DeadReckoningFace.cpp
     Source/UI/DewPointFace.cpp
+    Source/UI/SayAgainFace.cpp
     Source/UI/GliderFuzzFace.cpp
     Source/UI/SkywaveFace.cpp
     Source/UI/LivingFace.cpp
@@ -97,6 +98,7 @@ juce_add_binary_data(PanelArt SOURCES
     Source/Art/reckoning_mall1.jpg
     Source/Art/reckoning_mall2.jpg
     Source/Art/reckoning_mall3.jpg
+    Source/Art/sayagain_gate.jpg
     Source/Art/dewpoint_base.jpg
     Source/Art/dewpoint_deep.jpg
     Source/Art/dewpoint_gloomy.jpg
