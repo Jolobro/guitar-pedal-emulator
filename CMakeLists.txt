@@ -49,6 +49,7 @@ target_sources(PedalEmulator PRIVATE
     Source/UI/PedalComponent.cpp
     Source/UI/PedalPanels.cpp
     Source/UI/AutopilotFace.cpp
+    Source/UI/DeadReckoningFace.cpp
     Source/UI/DewPointFace.cpp
     Source/UI/GliderFuzzFace.cpp
     Source/UI/SkywaveFace.cpp
@@ -77,6 +78,22 @@ juce_add_binary_data(PanelArt SOURCES
     Source/Art/autopilot_knobs.png
     Source/Art/autopilot_glyphs.png
     Source/Art/autopilot_picture.png
+    Source/Art/reckoning_field0.jpg
+    Source/Art/reckoning_field1.jpg
+    Source/Art/reckoning_field2.jpg
+    Source/Art/reckoning_field3.jpg
+    Source/Art/reckoning_hallway0.jpg
+    Source/Art/reckoning_hallway1.jpg
+    Source/Art/reckoning_hallway2.jpg
+    Source/Art/reckoning_hallway3.jpg
+    Source/Art/reckoning_pool0.jpg
+    Source/Art/reckoning_pool1.jpg
+    Source/Art/reckoning_pool2.jpg
+    Source/Art/reckoning_pool3.jpg
+    Source/Art/reckoning_mall0.jpg
+    Source/Art/reckoning_mall1.jpg
+    Source/Art/reckoning_mall2.jpg
+    Source/Art/reckoning_mall3.jpg
     Source/Art/dewpoint_base.jpg
     Source/Art/dewpoint_deep.jpg
     Source/Art/dewpoint_gloomy.jpg

@@ -129,6 +129,7 @@ juce::String effectTypeOf (const PedalInfo& info)
 
         { "chaseblisslostfound", "Multi-Effect" },
         { "dewpoint", "Multi-Effect" },
+        { "deadreckoning", "Multi-Effect" },
         { "twindeck", "Modulation" },
         { "chaseblissbadmood", "Delay" },
 

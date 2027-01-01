@@ -16,6 +16,7 @@
 #include "CleanBoost.h"
 #include "CrowtherHotCake.h"
 #include "DeviEverShoegazer.h"
+#include "DeadReckoning.h"
 #include "DewPoint.h"
 #include "DigiTechWhammy.h"
 #include "DBAAbsoluteDestruction.h"
@@ -247,6 +248,7 @@ const std::vector<PedalType>& getPedalTypes()
         makeType<GliderFuzz>(),
         makeType<Skywave>(),
         makeType<DewPoint>(),
+        makeType<DeadReckoning>(),
         makeType<ThinIce>(),
         makeType<Murmuration>(),
         makeType<TwelveClocks>(),
@@ -279,6 +281,8 @@ bool canSoundByItself (int typeIndex)
         "dbaspacebender", "skywave",
         // a choir, echoes and birds
         "dewpoint",
+        // it remembers
+        "deadreckoning",
         // reverbs
         "afterglow", "bossrv6", "yamahaspx90er2", "dbarooms",
         // a lake, a flock of echoes, a chord that hangs in the air while time stands still, and a wheel that takes its time to stop

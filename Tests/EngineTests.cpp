@@ -1937,6 +1937,7 @@ static void opAmpRailTests()
 #include "GliderFuzzTests.inc"
 #include "SkywaveTests.inc"
 #include "DewPointTests.inc"
+#include "DeadReckoningTests.inc"
 #include "OriginalsCommon.inc"
 #include "ThinIceTests.inc"
 #include "MurmurationTests.inc"
@@ -1997,7 +1998,7 @@ static void runPedalGroups (int part, int parts)
                                            [] { modulationTests (5); }, [] { modulationTests (6); }, [] { modulationTests (7); }, [] { modulationTests (8); }, [] { modulationTests (9); }, [] { modulationTests (10); }, [] { modulationTests (11); },
                                            [] { dbaTests (0); }, [] { dbaTests (1); }, [] { dbaTests (2); }, [] { dbaTests (3); }, [] { dbaTests (4); }, [] { dbaTests (5); }, [] { dbaTests (6); },
                                            gliderFuzzTests, [] { skywaveTests (0); }, [] { skywaveTests (1); }, [] { skywaveTests (2); }, [] { skywaveTests (3); },
-                                           [] { dewPointTests (0); }, [] { dewPointTests (1); }, [] { dewPointTests (2); }, [] { dewPointTests (3); }, [] { dewPointTests (4); }, [] { dewPointTests (5); } };
+                                           [] { dewPointTests (0); }, [] { dewPointTests (1); }, [] { dewPointTests (2); }, [] { dewPointTests (3); }, [] { dewPointTests (4); }, [] { dewPointTests (5); }, deadReckoningTests };
     for (const auto& pedal : theOriginals)
         for (int which = 0; which < pedal.parts; ++which)
             groups.push_back ([&pedal, which] { pedal.tests (which); });
@@ -2119,6 +2120,13 @@ int main (int argc, char** argv)
             juce::ScopedJuceInitialiser_GUI juce;
             return originals::livingPicture (*pedal.suspect, juce::StringArray (argv + 3, argc - 3));
         }
+    }
+    if (argc >= 2 && juce::String (argv[1]) == "--deadreckoning")
+    {
+        juce::ScopedJuceInitialiser_GUI juce;
+        deadReckoningTests();
+        std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + std::to_string (failures) + " FAILURE(S)\n");
+        return failures == 0 ? 0 : 1;
     }
     if (argc >= 2 && juce::String (argv[1]) == "--gliderfuzz")
     {
