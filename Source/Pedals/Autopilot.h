@@ -29,7 +29,7 @@ public:
     static PedalInfo makeInfo()
     {
         auto onOff = [] (float v) { return v >= 0.5f ? juce::String ("On") : juce::String ("Off"); };
-        PedalInfo info { "autopilot", "The Autopilot", "Original",
+        PedalInfo info { "autopilot", "The Autopilot", "Jonah Audio",
                          juce::Colour (0xff2f4f6f), juce::Colour (0xfff2efe6),
                          {
                              { "Drive", 0.4f, [] (float v) { return juce::String (v * 36.0f, 1) + " dB"; } },
